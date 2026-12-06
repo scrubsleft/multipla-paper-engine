@@ -1,0 +1,147 @@
+{
+  "sha256_input": "fba31ff92042bd26a2c231bbc05f517280cb6b4eb6b935027355fbae2091eb03",
+  "calendar": {
+    "id1000002371945452": {
+      "league": "Serie A",
+      "home": "Genoa CFC",
+      "away": "Torino FC",
+      "kickoff": "2026-12-06T11:30:00+00:00",
+      "reviewed_at": "2026-12-06T11:41:11+00:00",
+      "review_status": "CONFIRMED",
+      "url": "https://www.legaseriea.it/serie-a/news/le-designazioni-arbitrali-della-14a"
+    },
+    "id1000002371945456": {
+      "league": "Serie A",
+      "home": "Lazio Rome",
+      "away": "Atalanta BC",
+      "kickoff": "2026-12-06T14:00:00+00:00",
+      "reviewed_at": "2026-12-06T11:41:11+00:00",
+      "review_status": "CONFIRMED",
+      "url": "https://www.legaseriea.it/serie-a/news/le-designazioni-arbitrali-della-14a"
+    },
+    "id1000002371945454": {
+      "league": "Serie A",
+      "home": "Juventus Turin",
+      "away": "Udinese Calcio",
+      "kickoff": "2026-12-06T17:00:00+00:00",
+      "reviewed_at": "2026-12-06T11:41:11+00:00",
+      "review_status": "CONFIRMED",
+      "url": "https://www.legaseriea.it/serie-a/news/le-designazioni-arbitrali-della-14a"
+    },
+    "id1000001772221464": {
+      "league": "Premier League",
+      "home": "Everton FC",
+      "away": "Fulham FC",
+      "kickoff": "2026-12-06T14:00:00+00:00",
+      "reviewed_at": "2026-12-06T11:41:11+00:00",
+      "review_status": "CONFIRMED",
+      "url": "https://www.premierleague.com/en/news/4743152/fixture-amendments-for-premier-league-matches-in-december"
+    },
+    "id1000001772221470": {
+      "league": "Premier League",
+      "home": "Newcastle United",
+      "away": "Sunderland AFC",
+      "kickoff": "2026-12-06T14:00:00+00:00",
+      "reviewed_at": "2026-12-06T11:41:11+00:00",
+      "review_status": "CONFIRMED",
+      "url": "https://www.premierleague.com/en/news/4743152/fixture-amendments-for-premier-league-matches-in-december"
+    },
+    "id1000001772221474": {
+      "league": "Premier League",
+      "home": "Tottenham Hotspur",
+      "away": "Arsenal FC",
+      "kickoff": "2026-12-06T16:30:00+00:00",
+      "reviewed_at": "2026-12-06T11:41:11+00:00",
+      "review_status": "CONFIRMED",
+      "url": "https://www.premierleague.com/en/news/4743152/fixture-amendments-for-premier-league-matches-in-december"
+    },
+    "id1000003572513360": {
+      "league": "Bundesliga",
+      "home": "Schalke 04",
+      "away": "Borussia Dortmund",
+      "kickoff": "2026-12-06T14:30:00+00:00",
+      "reviewed_at": "2026-12-06T11:41:11+00:00",
+      "review_status": "CONFIRMED",
+      "url": "https://products.bundesliga.com/fixtures/export/pdf?league%5B0%5D=1d570dd9-b10b-44de-9f64-8c91e56bf168&matchday%5B0%5D=12&season=b2f90c16-d6ef-40b1-a974-e6b1bf102c2a"
+    },
+    "id1000003572513362": {
+      "league": "Bundesliga",
+      "home": "SV 07 Elversberg",
+      "away": "VfB Stuttgart",
+      "kickoff": "2026-12-06T16:30:00+00:00",
+      "reviewed_at": "2026-12-06T11:41:11+00:00",
+      "review_status": "CONFIRMED",
+      "url": "https://products.bundesliga.com/fixtures/export/pdf?league%5B0%5D=1d570dd9-b10b-44de-9f64-8c91e56bf168&matchday%5B0%5D=12&season=b2f90c16-d6ef-40b1-a974-e6b1bf102c2a"
+    },
+    "id1000003472036344": {
+      "league": "Ligue 1",
+      "home": "ESTAC Troyes",
+      "away": "Olympique Lyon",
+      "kickoff": "2026-12-06T14:00:00+00:00",
+      "reviewed_at": "2026-12-06T11:41:11+00:00",
+      "review_status": "CONFIRMED",
+      "url": "https://ligue1.com/fr/articles/l1_article_5979-"
+    },
+    "id1000003472036338": {
+      "league": "Ligue 1",
+      "home": "Stade Rennais FC",
+      "away": "Stade Brest 29",
+      "kickoff": "2026-12-06T16:15:00+00:00",
+      "reviewed_at": "2026-12-06T11:41:11+00:00",
+      "review_status": "CONFIRMED",
+      "url": "https://ligue1.com/fr/articles/l1_article_5979-"
+    },
+    "id1000000872478756": {
+      "league": "LaLiga",
+      "home": "CA Osasuna",
+      "away": "Elche CF",
+      "kickoff": "2026-12-06T13:00:00+00:00",
+      "reviewed_at": "2026-12-06T11:41:11+00:00",
+      "review_status": "CONFIRMED",
+      "url": "https://www.laliga.com/iframes/external-consumer-broadcast"
+    },
+    "id1000000872478748": {
+      "league": "LaLiga",
+      "home": "Athletic Bilbao",
+      "away": "Real Madrid",
+      "kickoff": "2026-12-06T15:15:00+00:00",
+      "reviewed_at": "2026-12-06T11:41:11+00:00",
+      "review_status": "CONFIRMED",
+      "url": "https://www.laliga.com/iframes/external-consumer-broadcast"
+    }
+  },
+  "settlement": {
+    "1X2": {
+      "bookmaker": "bet365",
+      "scope": "REGULATION_TIME",
+      "url": "https://help.bet365.com/s/en/sportsrules/soccer/result-event-half-time",
+      "regulation_time_url": "https://help.bet365.com/s/en/sportsrules/soccer/result-event-half-time",
+      "reviewed_at": "2026-12-06T11:41:11+00:00",
+      "review_status": "CONFIRMED"
+    },
+    "Doppia chance": {
+      "bookmaker": "bet365",
+      "scope": "REGULATION_TIME",
+      "url": "https://help.bet365.com/s/en/sportsrules/soccer/result-event-half-time",
+      "regulation_time_url": "https://help.bet365.com/s/en/sportsrules/soccer/result-event-half-time",
+      "reviewed_at": "2026-12-06T11:41:11+00:00",
+      "review_status": "CONFIRMED"
+    },
+    "O/U 2,5": {
+      "bookmaker": "bet365",
+      "scope": "REGULATION_TIME",
+      "url": "https://help.bet365.com/s/en/sportsrules/soccer/goalscoring-markets",
+      "regulation_time_url": "https://help.bet365.com/s/en/sportsrules/soccer/result-event-half-time",
+      "reviewed_at": "2026-12-06T11:41:11+00:00",
+      "review_status": "CONFIRMED"
+    },
+    "BTTS": {
+      "bookmaker": "bet365",
+      "scope": "REGULATION_TIME",
+      "url": "https://help.bet365.com/s/en-us/sportsrules/soccer/team-markets",
+      "regulation_time_url": "https://help.bet365.com/s/en/sportsrules/soccer/result-event-half-time",
+      "reviewed_at": "2026-12-06T11:41:11+00:00",
+      "review_status": "CONFIRMED"
+    }
+  }
+}
