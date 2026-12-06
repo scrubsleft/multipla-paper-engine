@@ -60,6 +60,8 @@ class Contatore:
         raise SystemExit("TETTO RICHIESTE RAGGIUNTO su tutte le chiavi: mi fermo")
 
     def prenota(self, i):
+        if os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("GITHUB_REF") != "refs/heads/main":
+            raise RuntimeError("API requests disabled outside main workflow")
         if rq.adesso().strftime("%Y-%m") != self.mese:
             raise RuntimeError("Month changed: restart collection")
         os.makedirs("data", exist_ok=True)
