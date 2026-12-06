@@ -34,6 +34,8 @@ jobs:
           ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
           ODDSPAPI_KEY_2: ${{ secrets.ODDSPAPI_KEY_2 }}
           ODDSPAPI_KEY_3: ${{ secrets.ODDSPAPI_KEY_3 }}
+          ODDSPAPI_KEY_4: ${{ secrets.ODDSPAPI_KEY_4 }}
+          ODDSPAPI_KEY_5: ${{ secrets.ODDSPAPI_KEY_5 }}
           MODO: ${{ github.event.schedule == '0 9 * * *' && 'raccolta' || github.event_name == 'schedule' && 'auto' || inputs.modo }}
         run: python raccolta_auto.py "$MODO"
       - name: Salva i file
@@ -49,4 +51,6 @@ jobs:
           ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
           ODDSPAPI_KEY_2: ${{ secrets.ODDSPAPI_KEY_2 }}
           ODDSPAPI_KEY_3: ${{ secrets.ODDSPAPI_KEY_3 }}
+          ODDSPAPI_KEY_4: ${{ secrets.ODDSPAPI_KEY_4 }}
+          ODDSPAPI_KEY_5: ${{ secrets.ODDSPAPI_KEY_5 }}
         run: python prematch_doppie.py

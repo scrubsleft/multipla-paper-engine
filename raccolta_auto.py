@@ -1,7 +1,7 @@
 """Raccolta automatica per GitHub Actions (PAPER_ONLY). Solo libreria standard.
-La chiave arriva solo dalla variabile ODDSPAPI_KEY e non viene mai stampata.
+Le chiavi arrivano dalle variabili di ambiente e non vengono mai stampate.
 Uso: python raccolta_auto.py raccolta | auto
-Chiavi: ODDSPAPI_KEY, ODDSPAPI_KEY_2, ODDSPAPI_KEY_3 (usate in ordine).
+Chiavi: ODDSPAPI_KEY e ODDSPAPI_KEY_2 fino a ODDSPAPI_KEY_5 (usate in ordine).
 Variabili facoltative: MAX_PARTITE (12), CAP_RICHIESTE (230 al mese per chiave), MAX_SEGNALI (4, chiusure per run),
 RICONTROLLO (0 = spento, 1 = acceso)."""
 import csv, glob, json, os, sys, time
@@ -13,8 +13,19 @@ CAL = "data/calendario.json"
 USO = "data/uso.csv"
 
 
+NOMI_CHIAVI = ("ODDSPAPI_KEY", "ODDSPAPI_KEY_2", "ODDSPAPI_KEY_3",
+               "ODDSPAPI_KEY_4", "ODDSPAPI_KEY_5")
+
+
+def chiavi_configurate():
+    valori = [os.getenv(nome, "").strip() for nome in NOMI_CHIAVI]
+    # I consumi V9.1 numeravano i primi tre secret non vuoti consecutivamente.
+    precedenti = [valore for valore in valori[:3] if valore]
+    return precedenti + [""] * (3 - len(precedenti)) + valori[3:]
+
+
 class Contatore:
-    """Conta le richieste del mese (UTC) per ciascuna chiave (solo per numero 1, 2, 3: la chiave non si scrive).
+    """Conta le richieste del mese (UTC) per ciascuna chiave (solo per numero da 1 a 5: la chiave non si scrive).
     Usa le chiavi in ordine; passa alla successiva al tetto o se l'API risponde 429."""
     def __init__(self, cap, chiavi):
         self.cap, self.chiavi, self.mese = cap, chiavi, rq.adesso().strftime("%Y-%m")
@@ -35,7 +46,7 @@ class Contatore:
 
     def scarica(self, percorso, parametri, _ignorato=None):
         for i, chiave in enumerate(self.chiavi):
-            if i in self.esaurite or self.usate[i] + self.n[i] >= self.cap:
+            if not chiave or i in self.esaurite or self.usate[i] + self.n[i] >= self.cap:
                 continue
             self.n[i] += 1
             try:
@@ -175,10 +186,9 @@ def auto(c, chiave, massimo, ricontrollo):
 
 
 if __name__ == "__main__":
-    chiavi = [os.environ.get(n, "").strip() for n in ("ODDSPAPI_KEY", "ODDSPAPI_KEY_2", "ODDSPAPI_KEY_3")]
-    chiavi = [k for k in chiavi if k]
+    chiavi = chiavi_configurate()
     chiave = None
-    if not chiavi or len(sys.argv) != 2 or sys.argv[1] not in ("raccolta", "auto"):
+    if not any(chiavi) or len(sys.argv) != 2 or sys.argv[1] not in ("raccolta", "auto"):
         sys.exit("uso: ODDSPAPI_KEY impostata; python raccolta_auto.py raccolta|auto")
     c = Contatore(int(os.environ.get("CAP_RICHIESTE", "230")), chiavi)
     try:

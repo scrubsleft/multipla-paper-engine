@@ -12,6 +12,7 @@ from datetime import timedelta
 from pathlib import Path
 
 import raccolta_quote as rq
+from raccolta_auto import NOMI_CHIAVI, chiavi_configurate
 
 OUTPUT = Path("data/prematch")
 USO = Path("data/uso.csv")
@@ -64,7 +65,6 @@ def locked_pairs(registry, calendar, now):
 
 
 def allocate(keys, now, cap):
-    # Usa la stessa numerazione degli slot non vuoti del raccoglitore V9.1.
     counts = [0] * len(keys)
     with USO.open(encoding="utf-8-sig", newline="") as stream:
         reader = csv.DictReader(stream, delimiter=";")
@@ -72,12 +72,14 @@ def allocate(keys, now, cap):
             raise ValueError("registro consumi non valido")
         for r in reader:
             slot, n = int(r["chiave"]), int(r["richieste"])
-            if slot not in range(1, 4) or n < 0:
+            if not 1 <= slot <= len(NOMI_CHIAVI) or n < 0:
                 raise ValueError("registro consumi non valido")
             if timestamp(r["ora_utc"]).strftime("%Y-%m") == now.strftime("%Y-%m") and slot <= len(keys):
                 counts[slot - 1] += n
     slots = []
     for i, used in enumerate(counts):
+        if not keys[i]:
+            continue
         slots.extend([i] * min(2 - len(slots), max(0, cap - used)))
     return slots
 
@@ -150,8 +152,7 @@ def main():
     if not registries:
         return
     calendar = json.loads(Path("data/calendario.json").read_text(encoding="utf-8"))
-    keys = [k for name in ("ODDSPAPI_KEY", "ODDSPAPI_KEY_2", "ODDSPAPI_KEY_3")
-            if (k := os.getenv(name, "").strip())]
+    keys = chiavi_configurate()
     for registry in registries:
         try:
             pairs = list(locked_pairs(registry, calendar, rq.adesso()))
