@@ -45,12 +45,12 @@ class Contatore:
 
     def scarica(self, percorso, parametri, _ignorato=None):
         for i, chiave in enumerate(self.chiavi):
-            if i in self.esaurite or self.usate[i] + self.n[i] >= self.cap:
+            if not chiave or i in self.esaurite or self.usate[i] + self.n[i] >= self.cap:
                 continue
             self.prenota(i)
             self.n[i] += 1
             try:
-                return rq.scarica(percorso, parametri, chiave)
+                return rq.scarica(percorso, parametri, chiave, tentativi=1)
             except RuntimeError as e:
                 if "HTTP 429" in str(e) or "HTTP 401" in str(e) or "HTTP 403" in str(e):
                     print("chiave %d non utilizzabile (%s): passo alla successiva" % (i + 1, str(e)[:40]))
@@ -196,9 +196,8 @@ def auto(c, chiave, massimo, ricontrollo):
 
 if __name__ == "__main__":
     chiavi = [os.environ.get(n, "").strip() for n in ("ODDSPAPI_KEY", "ODDSPAPI_KEY_2", "ODDSPAPI_KEY_3")]
-    chiavi = [k for k in chiavi if k]
     chiave = None
-    if not chiavi or len(sys.argv) != 2 or sys.argv[1] not in ("raccolta", "auto"):
+    if not any(chiavi) or len(sys.argv) != 2 or sys.argv[1] not in ("raccolta", "auto"):
         sys.exit("uso: ODDSPAPI_KEY impostata; python raccolta_auto.py raccolta|auto")
     c = Contatore(int(os.environ.get("CAP_RICHIESTE", "230")), chiavi)
     try:
