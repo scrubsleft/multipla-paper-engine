@@ -26,21 +26,21 @@ def ora(testo):
     return datetime.fromisoformat(testo.replace("Z", "+00:00"))
 
 
-def scarica(percorso, parametri, chiave):
+def scarica(percorso, parametri, chiave, tentativi=4):
     url = BASE + percorso + "?" + urllib.parse.urlencode(dict(parametri, apiKey=chiave))
     richiesta = urllib.request.Request(url, headers={"User-Agent": "raccolta-quote/1.0"})
-    for tentativo in range(4):
+    for tentativo in range(tentativi):
         try:
             with urllib.request.urlopen(richiesta, timeout=90) as risposta:
                 corpo = risposta.read()
             return json.loads(corpo), hashlib.sha256(corpo).hexdigest(), adesso()
         except urllib.error.HTTPError as errore:
-            if errore.code == 429 and tentativo < 3:
+            if errore.code == 429 and tentativo < tentativi - 1:
                 time.sleep(10 * (tentativo + 1))
                 continue
             raise RuntimeError("errore HTTP %s su %s" % (errore.code, percorso)) from None
         except (urllib.error.URLError, TimeoutError, ValueError) as errore:
-            if tentativo < 3:
+            if tentativo < tentativi - 1:
                 time.sleep(5)
                 continue
             raise RuntimeError("connessione fallita su %s (%s)" % (percorso, type(errore).__name__)) from None
