@@ -45,3 +45,33 @@ def double_chance(p):
     if len(p)!=3 or abs(sum(p)-1)>TOL:
         raise ValueError("Expected normalized 1X2")
     return (p[0]+p[1], p[0]+p[2], p[1]+p[2])
+
+EXPECTED = {"1X2": ("1","X","2"), "O/U 2,5": ("Over","Under"),
+            "BTTS": ("Si","No"), "Doppia chance": ("1X","12","X2")}
+
+def numerical_vector(rows):
+    """Validate one response group; documentary admission is deliberately separate."""
+    if not rows:
+        raise ValueError("EMPTY")
+    keys = ("event_id","mercato","bookmaker","sha256_risposta")
+    if any(not rows[0].get(k) for k in keys):
+        raise ValueError("IDENTITY")
+    if any(any(r.get(k)!=rows[0][k] for k in keys) for r in rows):
+        raise ValueError("PAIRING")
+    expected = EXPECTED.get(rows[0]["mercato"])
+    if expected is None:
+        raise ValueError("MARKET")
+    unique = {}
+    for row in rows:
+        e = row["esito"]
+        if e in unique and unique[e] != row:
+            raise ValueError("PARKED_DUPLICATE")
+        unique[e] = row
+    if set(unique) != set(expected):
+        raise ValueError("PAIRING")
+    if any(r["attiva"] != "SI" for r in unique.values()):
+        raise ValueError("ATTIVO")
+    q = tuple(float(unique[e]["quota"]) for e in expected)
+    if any(not math.isfinite(x) or x<=1 for x in q):
+        raise ValueError("QUOTA")
+    return expected, q, None if rows[0]["mercato"]=="Doppia chance" else devig(q)
