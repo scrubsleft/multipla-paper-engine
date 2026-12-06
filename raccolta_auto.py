@@ -27,8 +27,11 @@ class Contatore:
                     i = int(r.get("chiave") or 1) - 1
                     if r["ora_utc"].startswith(self.mese) and i in self.usate:
                         self.usate[i] += int(r["richieste"])
-        except Exception:
-            pass
+        except FileNotFoundError:
+            if os.path.exists(CAL):
+                raise RuntimeError("Registro consumi mancante: richieste bloccate")
+        except Exception as exc:
+            raise RuntimeError("Registro consumi illeggibile: richieste bloccate") from exc
 
     def totale(self):
         return sum(self.usate.values()) + sum(self.n.values())
