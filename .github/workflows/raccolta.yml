@@ -10,18 +10,31 @@ on:
       timezone: Europe/Rome
     - cron: "*/10 5-21 * * *"   # UTC; esce subito se non c'e' nulla da fare
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: raccolta
   cancel-in-progress: false
 jobs:
   run:
+    if: github.ref == 'refs/heads/main'
+    defaults:
+      run:
+        working-directory: archivio
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.ref }}
+          ref: ${{ github.sha }}
+          path: motore
+          persist-credentials: false
+      - name: Apri archivio privato
+        uses: actions/checkout@v4
+        with:
+          repository: scrubsleft/multipla-paper-data
+          ref: main
+          path: archivio
+          token: ${{ secrets.PAPER_DATA_TOKEN }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -37,13 +50,13 @@ jobs:
           ODDSPAPI_KEY_4: ${{ secrets.ODDSPAPI_KEY_4 }}
           ODDSPAPI_KEY_5: ${{ secrets.ODDSPAPI_KEY_5 }}
           MODO: ${{ github.event.schedule == '0 9 * * *' && 'raccolta' || github.event_name == 'schedule' && 'auto' || inputs.modo }}
-        run: python raccolta_auto.py "$MODO"
+        run: python "$GITHUB_WORKSPACE/motore/raccolta_auto.py" "$MODO" >/dev/null 2>&1
       - name: Salva i file
         run: |
           git config user.name "raccolta-bot"
           git config user.email "raccolta-bot@users.noreply.github.com"
           git add data
-          git diff --cached --quiet || (git commit -m "dati $(date -u +%Y%m%dT%H%M%SZ)" && git pull --rebase && git push)
+          git diff --cached --quiet || (git commit --quiet -m "dati $(date -u +%Y%m%dT%H%M%SZ)" && git pull --quiet --rebase && git push --quiet)
       - name: Confronta le doppie bloccate prima del primo incontro
         if: github.ref == 'refs/heads/main' && github.event.schedule == '*/10 5-21 * * *'
         env:
@@ -53,4 +66,4 @@ jobs:
           ODDSPAPI_KEY_3: ${{ secrets.ODDSPAPI_KEY_3 }}
           ODDSPAPI_KEY_4: ${{ secrets.ODDSPAPI_KEY_4 }}
           ODDSPAPI_KEY_5: ${{ secrets.ODDSPAPI_KEY_5 }}
-        run: python prematch_doppie.py
+        run: python "$GITHUB_WORKSPACE/motore/prematch_doppie.py" >/dev/null 2>&1
