@@ -23,10 +23,17 @@ class Contatore:
         self.esaurite = set()
         try:
             with open(USO, encoding="utf-8") as f:
-                for r in csv.DictReader(f, delimiter=";"):
-                    i = int(r.get("chiave") or 1) - 1
-                    if r["ora_utc"].startswith(self.mese) and i in self.usate:
-                        self.usate[i] += int(r["richieste"])
+                reader = csv.DictReader(f, delimiter=";")
+                if reader.fieldnames != ["ora_utc", "modo", "chiave", "richieste"]:
+                    raise ValueError("Invalid usage ledger header")
+                for r in reader:
+                    i = int(r["chiave"]) - 1
+                    n = int(r["richieste"])
+                    stamp = rq.ora(r["ora_utc"])
+                    if i not in range(3) or n < 0 or stamp.tzinfo is None or None in r:
+                        raise ValueError("Invalid usage ledger entry")
+                    if stamp.astimezone(rq.timezone.utc).strftime("%Y-%m") == self.mese and i in self.usate:
+                        self.usate[i] += n
         except FileNotFoundError:
             if os.path.exists(CAL):
                 raise RuntimeError("Registro consumi mancante: richieste bloccate")
