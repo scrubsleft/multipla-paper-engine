@@ -6,6 +6,8 @@ on:
         description: "raccolta = scarica le partite di oggi/domani; auto = ricontrolli e chiusure"
         default: "raccolta"
   schedule:
+    - cron: "0 9 * * *"
+      timezone: Europe/Rome
     - cron: "*/10 5-21 * * *"   # UTC; esce subito se non c'e' nulla da fare
 permissions:
   contents: write
@@ -18,6 +20,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref }}
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -30,7 +34,7 @@ jobs:
           ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
           ODDSPAPI_KEY_2: ${{ secrets.ODDSPAPI_KEY_2 }}
           ODDSPAPI_KEY_3: ${{ secrets.ODDSPAPI_KEY_3 }}
-          MODO: ${{ github.event_name == 'schedule' && 'auto' || inputs.modo }}
+          MODO: ${{ github.event.schedule == '0 9 * * *' && 'raccolta' || github.event_name == 'schedule' && 'auto' || inputs.modo }}
         run: python raccolta_auto.py "$MODO"
       - name: Salva i file
         run: |
