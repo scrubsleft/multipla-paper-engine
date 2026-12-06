@@ -42,3 +42,11 @@ jobs:
           git config user.email "raccolta-bot@users.noreply.github.com"
           git add data
           git diff --cached --quiet || (git commit -m "dati $(date -u +%Y%m%dT%H%M%SZ)" && git pull --rebase && git push)
+      - name: Confronta le doppie bloccate prima del primo incontro
+        if: github.ref == 'refs/heads/main' && github.event.schedule == '*/10 5-21 * * *'
+        env:
+          CAP_RICHIESTE: "230"
+          ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+          ODDSPAPI_KEY_2: ${{ secrets.ODDSPAPI_KEY_2 }}
+          ODDSPAPI_KEY_3: ${{ secrets.ODDSPAPI_KEY_3 }}
+        run: python prematch_doppie.py
