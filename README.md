@@ -7,3 +7,4 @@ Esperimento statistico PAPER_ONLY su quote di calcio. Nessuna giocata, nessun co
 - registri/: registri e lock creati dal Master (non modificare mai i file esistenti)
 - docs/: istruzioni per ChatGPT
 Le API key stanno solo nei secret di GitHub.
+Versione corrente: Master V9.1 (master/MASTER_V9.1_PAPER_ONLY.txt, docs/PROMPT_CHATGPT_AUTOMAZIONE_V9_1.txt). Le istruzioni V9.0 sono archiviate.

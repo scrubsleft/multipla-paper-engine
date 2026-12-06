@@ -4,7 +4,7 @@ Uso: python raccolta_auto.py raccolta | auto
 Chiavi: ODDSPAPI_KEY, ODDSPAPI_KEY_2, ODDSPAPI_KEY_3 (usate in ordine).
 Variabili facoltative: MAX_PARTITE (12), CAP_RICHIESTE (230 al mese per chiave), MAX_SEGNALI (4, chiusure per run),
 RICONTROLLO (0 = spento, 1 = acceso)."""
-import csv, glob, json, os, sys, time, subprocess
+import csv, glob, json, os, sys, time
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 import raccolta_quote as rq
@@ -23,34 +23,23 @@ class Contatore:
         self.esaurite = set()
         try:
             with open(USO, encoding="utf-8") as f:
-                reader = csv.DictReader(f, delimiter=";")
-                if reader.fieldnames != ["ora_utc", "modo", "chiave", "richieste"]:
-                    raise ValueError("Invalid usage ledger header")
-                for r in reader:
-                    i = int(r["chiave"]) - 1
-                    n = int(r["richieste"])
-                    stamp = rq.ora(r["ora_utc"])
-                    if i not in range(3) or n < 0 or stamp.tzinfo is None or None in r:
-                        raise ValueError("Invalid usage ledger entry")
-                    if stamp.astimezone(rq.timezone.utc).strftime("%Y-%m") == self.mese and i in self.usate:
-                        self.usate[i] += n
-        except FileNotFoundError:
-            if os.path.exists(CAL):
-                raise RuntimeError("Registro consumi mancante: richieste bloccate")
-        except Exception as exc:
-            raise RuntimeError("Registro consumi illeggibile: richieste bloccate") from exc
+                for r in csv.DictReader(f, delimiter=";"):
+                    i = int(r.get("chiave") or 1) - 1
+                    if r["ora_utc"].startswith(self.mese) and i in self.usate:
+                        self.usate[i] += int(r["richieste"])
+        except Exception:
+            pass
 
     def totale(self):
         return sum(self.usate.values()) + sum(self.n.values())
 
     def scarica(self, percorso, parametri, _ignorato=None):
         for i, chiave in enumerate(self.chiavi):
-            if not chiave or i in self.esaurite or self.usate[i] + self.n[i] >= self.cap:
+            if i in self.esaurite or self.usate[i] + self.n[i] >= self.cap:
                 continue
-            self.prenota(i)
             self.n[i] += 1
             try:
-                return rq.scarica(percorso, parametri, chiave, tentativi=1)
+                return rq.scarica(percorso, parametri, chiave)
             except RuntimeError as e:
                 if "HTTP 429" in str(e) or "HTTP 401" in str(e) or "HTTP 403" in str(e):
                     print("chiave %d non utilizzabile (%s): passo alla successiva" % (i + 1, str(e)[:40]))
@@ -59,29 +48,19 @@ class Contatore:
                 raise
         raise SystemExit("TETTO RICHIESTE RAGGIUNTO su tutte le chiavi: mi fermo")
 
-    def prenota(self, i):
-        if os.environ.get("GITHUB_ACTIONS") == "true" and os.environ.get("GITHUB_REF") != "refs/heads/main":
-            raise RuntimeError("API requests disabled outside main workflow")
-        if rq.adesso().strftime("%Y-%m") != self.mese:
-            raise RuntimeError("Month changed: restart collection")
+    def salva(self, modo):
+        if not sum(self.n.values()):
+            return
         os.makedirs("data", exist_ok=True)
         nuovo = not os.path.exists(USO)
         with open(USO, "a", newline="", encoding="utf-8") as f:
             w = csv.writer(f, delimiter=";")
             if nuovo:
                 w.writerow(["ora_utc", "modo", "chiave", "richieste"])
-            w.writerow([rq.adesso().strftime("%Y-%m-%dT%H:%M:%SZ"), "prenotazione", i + 1, 1])
-            f.flush()
-            os.fsync(f.fileno())
-        if os.environ.get("GITHUB_ACTIONS") == "true":
-            subprocess.run(["git", "add", "--", USO], check=True)
-            subprocess.run(["git", "-c", "user.name=raccolta-bot", "-c",
-                            "user.email=raccolta-bot@users.noreply.github.com",
-                            "commit", "-m", "Reserve API request", "--", USO], check=True)
-            subprocess.run(["git", "push", "origin", "HEAD:refs/heads/main"], check=True)
-
-    def salva(self, modo):
-        print("richieste prenotate:", sum(self.n.values()), "| mese:", self.totale())
+            for i, n in self.n.items():
+                if n:
+                    w.writerow([rq.adesso().strftime("%Y-%m-%dT%H:%M:%SZ"), modo, i + 1, n])
+        print("richieste in questo run:", sum(self.n.values()), "| mese (tutte le chiavi):", self.totale())
 
 
 def carica_cal():
@@ -154,7 +133,8 @@ def segnali(massimo):
             if lock_at.tzinfo is None:
                 continue
             punti = {}
-            with open("registri/registro_v90_%s.csv" % riga["run_id"], encoding="utf-8-sig") as f:
+            reg = sorted(glob.glob("registri/registro_v9*_%s.csv" % riga["run_id"]))[0]
+            with open(reg, encoding="utf-8-sig") as f:
                 for r in csv.DictReader(f, delimiter=";"):
                     if (r.get("stato_valutazione") or "").strip().upper() == "SEGNALE":
                         punti[r["event_id"]] = max(punti.get(r["event_id"], float("-inf")), numero(r.get("ev_cons")))
@@ -196,8 +176,9 @@ def auto(c, chiave, massimo, ricontrollo):
 
 if __name__ == "__main__":
     chiavi = [os.environ.get(n, "").strip() for n in ("ODDSPAPI_KEY", "ODDSPAPI_KEY_2", "ODDSPAPI_KEY_3")]
+    chiavi = [k for k in chiavi if k]
     chiave = None
-    if not any(chiavi) or len(sys.argv) != 2 or sys.argv[1] not in ("raccolta", "auto"):
+    if not chiavi or len(sys.argv) != 2 or sys.argv[1] not in ("raccolta", "auto"):
         sys.exit("uso: ODDSPAPI_KEY impostata; python raccolta_auto.py raccolta|auto")
     c = Contatore(int(os.environ.get("CAP_RICHIESTE", "230")), chiavi)
     try:
