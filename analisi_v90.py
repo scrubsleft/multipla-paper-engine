@@ -106,3 +106,41 @@ def consensus_summary(vectors, event_id, market, response_hash):
             "min":tuple(map(min,zip(*values))), "max":tuple(map(max,zip(*values))),
             "loo_min":tuple(map(min,zip(*loo))), "loo_max":tuple(map(max,zip(*loo))),
             "sincronia_tipo":"RISPOSTA_UNICA"}
+
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
+
+def utc_timestamp(value):
+    dt = datetime.fromisoformat(value.replace("Z","+00:00")) if isinstance(value,str) else value
+    if not isinstance(dt,datetime) or dt.utcoffset() is None:
+        raise ValueError("TIMEZONE_REQUIRED")
+    return dt.astimezone(timezone.utc)
+
+def temporal_checks(row, t0, final_at=None):
+    """Return temporal exclusions and diagnostic labels; no documentary certification."""
+    t0 = utc_timestamp(t0)
+    acquired = utc_timestamp(row["acquired_at_utc"])
+    kickoff = utc_timestamp(row["calcio_inizio_utc"])
+    reasons, labels = [], []
+    if acquired > t0:
+        reasons.append("FUTURE_SNAPSHOT")
+    elif t0-acquired > timedelta(minutes=60):
+        reasons.append("QUOTA_VECCHIA")
+    if kickoff <= max(t0, acquired):
+        reasons.append("PREMATCH")
+    rome = ZoneInfo("Europe/Rome")
+    if (kickoff.astimezone(rome).date()-t0.astimezone(rome).date()).days not in (0,1):
+        reasons.append("CALENDAR_WINDOW")
+    if row.get("changed_at_utc"):
+        changed = utc_timestamp(row["changed_at_utc"])
+        if changed > acquired:
+            reasons.append("FUTURE_PRICE_CHANGE")
+        elif acquired-changed > timedelta(hours=48):
+            labels.append("PREZZO_FERMO")
+    if final_at is not None:
+        final = utc_timestamp(final_at)
+        if final < t0:
+            raise ValueError("FINAL_BEFORE_T0")
+        if kickoff-final < timedelta(minutes=30):
+            reasons.append("FINAL_MARGIN")
+    return reasons, labels
