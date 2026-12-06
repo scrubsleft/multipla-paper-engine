@@ -4,7 +4,7 @@ Uso: python raccolta_auto.py raccolta | auto
 Chiavi: ODDSPAPI_KEY, ODDSPAPI_KEY_2, ODDSPAPI_KEY_3 (usate in ordine).
 Variabili facoltative: MAX_PARTITE (12), CAP_RICHIESTE (230 al mese per chiave), MAX_SEGNALI (4, chiusure per run),
 RICONTROLLO (0 = spento, 1 = acceso)."""
-import csv, glob, json, os, sys, time
+import csv, glob, json, os, sys, time, subprocess
 from datetime import timedelta
 from zoneinfo import ZoneInfo
 import raccolta_quote as rq
@@ -47,6 +47,7 @@ class Contatore:
         for i, chiave in enumerate(self.chiavi):
             if i in self.esaurite or self.usate[i] + self.n[i] >= self.cap:
                 continue
+            self.prenota(i)
             self.n[i] += 1
             try:
                 return rq.scarica(percorso, parametri, chiave)
@@ -58,19 +59,27 @@ class Contatore:
                 raise
         raise SystemExit("TETTO RICHIESTE RAGGIUNTO su tutte le chiavi: mi fermo")
 
-    def salva(self, modo):
-        if not sum(self.n.values()):
-            return
+    def prenota(self, i):
+        if rq.adesso().strftime("%Y-%m") != self.mese:
+            raise RuntimeError("Month changed: restart collection")
         os.makedirs("data", exist_ok=True)
         nuovo = not os.path.exists(USO)
         with open(USO, "a", newline="", encoding="utf-8") as f:
             w = csv.writer(f, delimiter=";")
             if nuovo:
                 w.writerow(["ora_utc", "modo", "chiave", "richieste"])
-            for i, n in self.n.items():
-                if n:
-                    w.writerow([rq.adesso().strftime("%Y-%m-%dT%H:%M:%SZ"), modo, i + 1, n])
-        print("richieste in questo run:", sum(self.n.values()), "| mese (tutte le chiavi):", self.totale())
+            w.writerow([rq.adesso().strftime("%Y-%m-%dT%H:%M:%SZ"), "prenotazione", i + 1, 1])
+            f.flush()
+            os.fsync(f.fileno())
+        if os.environ.get("GITHUB_ACTIONS") == "true":
+            subprocess.run(["git", "add", "--", USO], check=True)
+            subprocess.run(["git", "-c", "user.name=raccolta-bot", "-c",
+                            "user.email=raccolta-bot@users.noreply.github.com",
+                            "commit", "-m", "Reserve API request", "--", USO], check=True)
+            subprocess.run(["git", "push", "origin", "HEAD:refs/heads/main"], check=True)
+
+    def salva(self, modo):
+        print("richieste prenotate:", sum(self.n.values()), "| mese:", self.totale())
 
 
 def carica_cal():
