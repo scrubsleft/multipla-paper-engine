@@ -75,3 +75,34 @@ def numerical_vector(rows):
     if any(not math.isfinite(x) or x<=1 for x in q):
         raise ValueError("QUOTA")
     return expected, q, None if rows[0]["mercato"]=="Doppia chance" else devig(q)
+
+CONSENSUS_BOOKS = frozenset(("pinnacle","1xbet","betano","sbobet","bwin","unibet","888sport"))
+
+def consensus_summary(vectors, event_id, market, response_hash):
+    """Summarize certified probability vectors; never certify input evidence."""
+    books = {}
+    expected = EXPECTED[market]
+    for v in vectors:
+        if (v["event_id"], v["market"], v["response_hash"]) != (event_id, market, response_hash):
+            continue
+        if v["state"] != "VERIFIED" or v["bookmaker"] not in CONSENSUS_BOOKS:
+            continue
+        p = tuple(v["power"])
+        total = 2 if market == "Doppia chance" else 1
+        if len(p)!=len(expected) or any(not math.isfinite(x) or not 0<x<1 for x in p) or abs(sum(p)-total)>TOL:
+            raise ValueError("Invalid certified probability vector")
+        if v["bookmaker"] in books and books[v["bookmaker"]] != p:
+            raise ValueError("Conflicting certified bookmaker vectors")
+        books[v["bookmaker"]] = p
+    if len(books)<5:
+        return None
+    values = tuple(books[b] for b in sorted(books))
+    def mean(ps):
+        m = tuple(math.fsum(col)/len(ps) for col in zip(*ps))
+        return tuple(x/sum(m) for x in m) if market != "Doppia chance" else m
+    center = mean(values)
+    loo = tuple(mean(values[:i]+values[i+1:]) for i in range(len(values)))
+    return {"n_book":len(values), "outcomes":expected, "mean":center,
+            "min":tuple(map(min,zip(*values))), "max":tuple(map(max,zip(*values))),
+            "loo_min":tuple(map(min,zip(*loo))), "loo_max":tuple(map(max,zip(*loo))),
+            "sincronia_tipo":"RISPOSTA_UNICA"}
