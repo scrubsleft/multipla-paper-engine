@@ -2,6 +2,10 @@ name: Collection metadata check
 
 on:
   workflow_dispatch:
+  workflow_run:
+    workflows: ['raccolta-quote']
+    types: [completed]
+    branches: [main]
   pull_request:
     branches: [main]
     paths: ['.github/workflows/collection-metadata.yml']
@@ -10,7 +14,7 @@ permissions: {}
 
 jobs:
   preview:
-    if: github.repository == 'scrubsleft/multipla-paper-engine' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main')
+    if: github.repository == 'scrubsleft/multipla-paper-engine' && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -79,3 +83,21 @@ jobs:
           print(value)
           sys.exit(1 if value in {"LATEST_SCHEDULED_WORKFLOW_FAILED", "METADATA_NOT_VERIFIABLE"} else 0)
           PY
+
+  collection-attention:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.repository == 'scrubsleft/multipla-paper-engine' &&
+      github.event.workflow_run.head_repository.full_name == 'scrubsleft/multipla-paper-engine' &&
+      github.event.workflow_run.path == '.github/workflows/raccolta.yml' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.status == 'completed' &&
+      contains(fromJSON('["failure","startup_failure","timed_out","action_required","cancelled"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Surface a terminal workflow failure
+        run: |
+          echo 'SCHEDULED_COLLECTION_WORKFLOW_NEEDS_ATTENTION'
+          exit 1
