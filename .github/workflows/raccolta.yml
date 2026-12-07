@@ -3,12 +3,12 @@ on:
   workflow_dispatch:
     inputs:
       modo:
-        description: "raccolta = scarica le partite di oggi/domani; auto = ricontrolli e chiusure"
+        description: "Modalità operativa"
         default: "raccolta"
   schedule:
     - cron: "0 9 * * *"
       timezone: Europe/Rome
-    - cron: "*/10 5-21 * * *"   # UTC; esce subito se non c'e' nulla da fare
+    - cron: "*/10 5-21 * * *"
 permissions:
   contents: read
 concurrency:
@@ -27,7 +27,7 @@ jobs:
         with:
           repository: scrubsleft/multipla-paper-data
           token: ${{ secrets.PAPER_DATA_TOKEN }}
-          ref: eeaeb494561483d98cb428540de3de928e7bb6b1
+          ref: 843acf4b785226e527ee707f983a92f91a15c486
           path: motore
           persist-credentials: false
       - name: Apri archivio privato
@@ -42,30 +42,7 @@ jobs:
           python-version: "3.12"
       - name: Esegui
         env:
-          RICONTROLLO: "0"      # 1 = acceso (costa una richiesta in piu per segnale)
-          MAX_PARTITE: "12"     # partite per raccolta, in ordine di calcio d inizio
-          MAX_SEGNALI: "4"      # chiusure per run, primi per EV_cons
-          CAP_RICHIESTE: "230"  # tetto mensile per chiave
-          ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
-          ODDSPAPI_KEY_2: ${{ secrets.ODDSPAPI_KEY_2 }}
-          ODDSPAPI_KEY_3: ${{ secrets.ODDSPAPI_KEY_3 }}
-          ODDSPAPI_KEY_4: ${{ secrets.ODDSPAPI_KEY_4 }}
-          ODDSPAPI_KEY_5: ${{ secrets.ODDSPAPI_KEY_5 }}
-          MODO: ${{ github.event.schedule == '0 9 * * *' && 'raccolta' || github.event_name == 'schedule' && 'auto' || inputs.modo }}
-        run: python "$GITHUB_WORKSPACE/motore/raccolta_auto.py" "$MODO" >/dev/null 2>&1
-      - name: Salva i file
-        run: |
-          git config user.name "raccolta-bot"
-          git config user.email "raccolta-bot@users.noreply.github.com"
-          git add data
-          git diff --cached --quiet || (git commit --quiet -m "dati $(date -u +%Y%m%dT%H%M%SZ)" && git pull --quiet --rebase && git push --quiet)
-      - name: Confronta le doppie bloccate prima del primo incontro
-        if: github.ref == 'refs/heads/main' && github.event.schedule == '*/10 5-21 * * *'
-        env:
-          CAP_RICHIESTE: "230"
-          ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
-          ODDSPAPI_KEY_2: ${{ secrets.ODDSPAPI_KEY_2 }}
-          ODDSPAPI_KEY_3: ${{ secrets.ODDSPAPI_KEY_3 }}
-          ODDSPAPI_KEY_4: ${{ secrets.ODDSPAPI_KEY_4 }}
-          ODDSPAPI_KEY_5: ${{ secrets.ODDSPAPI_KEY_5 }}
-        run: python "$GITHUB_WORKSPACE/motore/prematch_doppie.py" >/dev/null 2>&1
+          RACCOLTA_CONFIG: ${{ secrets.RACCOLTA_CONFIG }}
+          INPUT_MODE: ${{ inputs.modo }}
+          SCHEDULE: ${{ github.event.schedule }}
+        run: bash "$GITHUB_WORKSPACE/motore/avvia.sh" >/dev/null 2>&1
