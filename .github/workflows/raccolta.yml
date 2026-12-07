@@ -27,7 +27,7 @@ jobs:
         with:
           repository: scrubsleft/multipla-paper-data
           token: ${{ secrets.PAPER_DATA_TOKEN }}
-          ref: aa94ea5a35117afff4bcf9b95941ae170202598b
+          ref: b9e4257aaade40f5fe9a5750b3351f47964fc002
           path: motore
           persist-credentials: false
       - name: Apri archivio privato
@@ -44,6 +44,7 @@ jobs:
       - name: Esegui
         env:
           RACCOLTA_CONFIG: ${{ secrets.RACCOLTA_CONFIG }}
+          RACCOLTA_PERIMETRO_PROVA: ${{ github.event_name == 'schedule' && github.event.schedule == '0 9 * * *' && 'V9.2-PROVA-UEFA-01' || '' }}
           INPUT_MODE: ${{ inputs.modo }}
           SCHEDULE: ${{ github.event.schedule }}
         run: bash "$GITHUB_WORKSPACE/motore/avvia.sh" >/dev/null 2>&1
