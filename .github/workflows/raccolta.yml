@@ -1,5 +1,8 @@
 name: raccolta-quote
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/raccolta.yml']
   workflow_dispatch:
     inputs:
       modo:
@@ -16,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   run:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'push' || github.event.head_commit.message == 'Run one authorized PAPER_ONLY V9.2 collection')
     defaults:
       run:
         working-directory: archivio
