@@ -72,7 +72,7 @@ jobs:
           live, offline = w.split("  validate-offline:\n", 1)
           assert "if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'" in live
           assert "if: github.event_name == 'pull_request'" in offline
-          assert "${{ secrets." not in offline and "avvia.sh" not in offline
+          assert ("$" + "{{ secrets.") not in offline and ("avvia" + ".sh") not in offline
           assert re.findall(r'cron: "([^"]+)"', live) == ["0 9 * * *", "*/10 5-21 * * *"]
           assert "timezone: Europe/Rome" in live
           assert re.search(r"ref: [a-f0-9]{40}\n\s+path: motore", live)
