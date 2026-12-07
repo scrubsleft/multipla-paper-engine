@@ -27,7 +27,7 @@ jobs:
         with:
           repository: scrubsleft/multipla-paper-data
           token: ${{ secrets.PAPER_DATA_TOKEN }}
-          ref: b9e4257aaade40f5fe9a5750b3351f47964fc002
+          ref: dccf402b98444fb4fc27e41cf9904f7d74a034cf
           path: motore
           persist-credentials: false
       - name: Apri archivio privato
