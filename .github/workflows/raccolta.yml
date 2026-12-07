@@ -27,7 +27,7 @@ jobs:
         with:
           repository: scrubsleft/multipla-paper-data
           token: ${{ secrets.PAPER_DATA_TOKEN }}
-          ref: 86b498073d02841b9097537322cd6e8f006a7393
+          ref: aa94ea5a35117afff4bcf9b95941ae170202598b
           path: motore
           persist-credentials: false
       - name: Apri archivio privato
@@ -35,6 +35,7 @@ jobs:
         with:
           repository: scrubsleft/multipla-paper-data
           ref: main
+          fetch-depth: 0
           path: archivio
           token: ${{ secrets.PAPER_DATA_TOKEN }}
       - uses: actions/setup-python@v5
