@@ -1,5 +1,8 @@
 name: raccolta-quote
 on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/raccolta.yml']
   workflow_dispatch:
     inputs:
       modo:
@@ -16,29 +19,29 @@ concurrency:
   cancel-in-progress: false
 jobs:
   run:
-    if: github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
     defaults:
       run:
         working-directory: archivio
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           repository: scrubsleft/multipla-paper-data
           token: ${{ secrets.PAPER_DATA_TOKEN }}
-          ref: dccf402b98444fb4fc27e41cf9904f7d74a034cf
+          ref: 64cd5dd92ecd2dca85a33f33a50000634c4e6fde
           path: motore
           persist-credentials: false
       - name: Apri archivio privato
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           repository: scrubsleft/multipla-paper-data
           ref: main
           fetch-depth: 0
           path: archivio
           token: ${{ secrets.PAPER_DATA_TOKEN }}
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Esegui
@@ -48,3 +51,31 @@ jobs:
           INPUT_MODE: ${{ inputs.modo }}
           SCHEDULE: ${{ github.event.schedule }}
         run: bash "$GITHUB_WORKSPACE/motore/avvia.sh" >/dev/null 2>&1
+
+  validate-offline:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Validate collection configuration (no provider requests)
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re
+          w = Path(".github/workflows/raccolta.yml").read_text()
+          live, offline = w.split("  validate-offline:\n", 1)
+          assert "if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'" in live
+          assert "if: github.event_name == 'pull_request'" in offline
+          assert "${{ secrets." not in offline and "avvia.sh" not in offline
+          assert re.findall(r'cron: "([^"]+)"', live) == ["0 9 * * *", "*/10 5-21 * * *"]
+          assert "timezone: Europe/Rome" in live
+          assert re.search(r"ref: [a-f0-9]{40}\n\s+path: motore", live)
+          assert "RACCOLTA_PERIMETRO_PROVA:" in live
+          print("PASS: live guard, immutable pin, original schedules, offline PR isolation")
+          PY
