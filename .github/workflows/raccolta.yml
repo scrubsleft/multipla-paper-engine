@@ -15,7 +15,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: raccolta
+  group: ${{ github.event_name == 'pull_request' && 'raccolta-config-check' || 'raccolta' }}
   cancel-in-progress: false
 jobs:
   run:
