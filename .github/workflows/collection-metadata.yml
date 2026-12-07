@@ -1,0 +1,103 @@
+name: Collection metadata check
+
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['raccolta-quote']
+    types: [completed]
+    branches: [main]
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/collection-metadata.yml']
+
+permissions: {}
+
+jobs:
+  preview:
+    if: github.repository == 'scrubsleft/multipla-paper-engine' && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Check public scheduling metadata only
+        env:
+          CHECK_MODE: ${{ github.event_name }}
+        shell: bash
+        run: |
+          python3 -I - <<'PY'
+          from datetime import UTC, datetime
+          import json, os, sys, urllib.request
+
+          ROOT = "scrubsleft/multipla-paper-engine"
+          PATH = ".github/workflows/raccolta.yml"
+          API = "https://api.github.com/repos/" + ROOT + "/actions/workflows/raccolta.yml/runs"
+          QUERY = "?branch=main&event=schedule&per_page=5"
+          FAIL = {"failure", "startup_failure", "timed_out", "action_required", "cancelled"}
+
+          def evaluate(document):
+              runs = document.get("workflow_runs")
+              if not isinstance(runs, list) or not runs or len(runs) > 5:
+                  return "METADATA_NOT_VERIFIABLE"
+              observed = []
+              for item in runs:
+                  if (item.get("event"), item.get("head_branch"), item.get("path"),
+                          item.get("head_repository", {}).get("full_name")) != ("schedule", "main", PATH, ROOT):
+                      return "METADATA_NOT_VERIFIABLE"
+                  started = datetime.fromisoformat(item["created_at"])
+                  if not started.tzinfo or started > datetime.now(UTC):
+                      return "METADATA_NOT_VERIFIABLE"
+                  observed.append((started, item["id"], item.get("status"), item.get("conclusion")))
+              _, _, status, outcome = max(observed)
+              if status == "completed" and outcome in FAIL:
+                  return "LATEST_SCHEDULED_WORKFLOW_FAILED"
+              if status == "completed" and outcome == "success":
+                  return "LATEST_SCHEDULED_WORKFLOW_SUCCEEDED"
+              if status in {"queued", "requested", "waiting", "pending", "in_progress"}:
+                  return "LATEST_SCHEDULED_WORKFLOW_PENDING"
+              return "METADATA_NOT_VERIFIABLE"
+
+          def check_fixtures():
+              def build(status, conclusion):
+                  return {"workflow_runs": [{"event":"schedule", "head_branch":"main", "path":PATH,
+                          "head_repository":{"full_name":ROOT}, "created_at":"2020-01-01T00:00:00Z",
+                          "status":status, "conclusion":conclusion, "id":1}]}
+              assert evaluate(build("completed", "success")) == "LATEST_SCHEDULED_WORKFLOW_SUCCEEDED"
+              assert all(evaluate(build("completed", code)) == "LATEST_SCHEDULED_WORKFLOW_FAILED" for code in FAIL)
+              assert evaluate(build("in_progress", None)) == "LATEST_SCHEDULED_WORKFLOW_PENDING"
+              assert evaluate({"workflow_runs":[]}) == "METADATA_NOT_VERIFIABLE"
+              foreign = build("completed", "failure")
+              foreign["workflow_runs"][0]["head_repository"]["full_name"] = "untrusted/fork"
+              assert evaluate(foreign) == "METADATA_NOT_VERIFIABLE"
+
+          check_fixtures()
+          if os.environ.get("CHECK_MODE") == "pull_request":
+              print("METADATA_FIXTURES_OK")
+              sys.exit(0)
+          if os.environ.get("CHECK_MODE") != "workflow_dispatch":
+              sys.exit(2)
+          try:
+              with urllib.request.urlopen(API + QUERY, timeout=15) as result:
+                  raw = result.read(1024 * 1024 + 1)
+                  value = evaluate(json.loads(raw)) if len(raw) <= 1024 * 1024 else "METADATA_NOT_VERIFIABLE"
+          except (OSError, ValueError, TypeError, KeyError, AttributeError):
+              value = "METADATA_NOT_VERIFIABLE"
+          print(value)
+          sys.exit(1 if value in {"LATEST_SCHEDULED_WORKFLOW_FAILED", "METADATA_NOT_VERIFIABLE"} else 0)
+          PY
+
+  collection-attention:
+    if: >-
+      github.event_name == 'workflow_run' &&
+      github.repository == 'scrubsleft/multipla-paper-engine' &&
+      github.event.workflow_run.head_repository.full_name == 'scrubsleft/multipla-paper-engine' &&
+      github.event.workflow_run.path == '.github/workflows/raccolta.yml' &&
+      github.event.workflow_run.head_branch == 'main' &&
+      github.event.workflow_run.event == 'schedule' &&
+      github.event.workflow_run.status == 'completed' &&
+      contains(fromJSON('["failure","startup_failure","timed_out","action_required","cancelled"]'), github.event.workflow_run.conclusion)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Surface a terminal workflow failure
+        run: |
+          echo 'SCHEDULED_COLLECTION_WORKFLOW_NEEDS_ATTENTION'
+          exit 1
