@@ -2,6 +2,11 @@ name: Collection metadata check
 
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '40 9 * * *'
+      timezone: Europe/Rome
+    - cron: '30 22 * * *'
+      timezone: Europe/Rome
   workflow_run:
     workflows: ['raccolta-quote']
     types: [completed]
@@ -14,39 +19,49 @@ permissions: {}
 
 jobs:
   preview:
-    if: github.repository == 'scrubsleft/multipla-paper-engine' && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    if: github.repository == 'scrubsleft/multipla-paper-engine' && (github.event_name == 'pull_request' || ((github.event_name == 'workflow_dispatch' || github.event_name == 'schedule') && github.ref == 'refs/heads/main'))
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
       - name: Check public scheduling metadata only
         env:
           CHECK_MODE: ${{ github.event_name }}
+          CHECK_SCHEDULE: ${{ github.event.schedule }}
         shell: bash
         run: |
           python3 -I - <<'PY'
-          from datetime import UTC, datetime
+          from datetime import UTC, datetime, timedelta
+          from zoneinfo import ZoneInfo
           import json, os, sys, urllib.request
 
           ROOT = "scrubsleft/multipla-paper-engine"
           PATH = ".github/workflows/raccolta.yml"
           API = "https://api.github.com/repos/" + ROOT + "/actions/workflows/raccolta.yml/runs"
           QUERY = "?branch=main&event=schedule&per_page=5"
+          CONFIG = "https://api.github.com/repos/" + ROOT + "/contents/" + PATH + "?ref=main"
+          COLLECTION_BLOB = "f175163fbbbcdde413ab254e87feb8d2e0da6baf"
+          PROBES = {"40 9 * * *": (9, 40), "30 22 * * *": (22, 30)}
           FAIL = {"failure", "startup_failure", "timed_out", "action_required", "cancelled"}
 
-          def evaluate(document):
+          def evaluate(document, *, now=None, freshness=None):
+              now = now or datetime.now(UTC)
               runs = document.get("workflow_runs")
-              if not isinstance(runs, list) or not runs or len(runs) > 5:
+              if not isinstance(runs, list) or len(runs) > 5:
                   return "METADATA_NOT_VERIFIABLE"
+              if not runs:
+                  return "NO_RECENT_SCHEDULED_WORKFLOW_METADATA" if freshness else "METADATA_NOT_VERIFIABLE"
               observed = []
               for item in runs:
                   if (item.get("event"), item.get("head_branch"), item.get("path"),
                           item.get("head_repository", {}).get("full_name")) != ("schedule", "main", PATH, ROOT):
                       return "METADATA_NOT_VERIFIABLE"
                   started = datetime.fromisoformat(item["created_at"])
-                  if not started.tzinfo or started > datetime.now(UTC):
+                  if not started.tzinfo or started > now:
                       return "METADATA_NOT_VERIFIABLE"
                   observed.append((started, item["id"], item.get("status"), item.get("conclusion")))
-              _, _, status, outcome = max(observed)
+              latest, _, status, outcome = max(observed)
+              if freshness and now - latest > freshness:
+                  return "NO_RECENT_SCHEDULED_WORKFLOW_METADATA"
               if status == "completed" and outcome in FAIL:
                   return "LATEST_SCHEDULED_WORKFLOW_FAILED"
               if status == "completed" and outcome == "success":
@@ -54,6 +69,21 @@ jobs:
               if status in {"queued", "requested", "waiting", "pending", "in_progress"}:
                   return "LATEST_SCHEDULED_WORKFLOW_PENDING"
               return "METADATA_NOT_VERIFIABLE"
+
+          def within_probe(schedule, now):
+              if schedule not in PROBES or not 5 <= now.hour <= 21:
+                  return False
+              local = now.astimezone(ZoneInfo("Europe/Rome"))
+              hour, minute = PROBES[schedule]
+              due = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
+              return timedelta(0) <= now - due.astimezone(UTC) <= timedelta(minutes=30)
+
+          def read_public_json(url):
+              with urllib.request.urlopen(url, timeout=15) as result:
+                  raw = result.read(1024 * 1024 + 1)
+              if len(raw) > 1024 * 1024:
+                  raise ValueError("metadata response too large")
+              return json.loads(raw)
 
           def check_fixtures():
               def build(status, conclusion):
@@ -67,21 +97,54 @@ jobs:
               foreign = build("completed", "failure")
               foreign["workflow_runs"][0]["head_repository"]["full_name"] = "untrusted/fork"
               assert evaluate(foreign) == "METADATA_NOT_VERIFIABLE"
+              winter = datetime(2026, 12, 8, 21, 30, tzinfo=UTC)
+              summer = datetime(2026, 7, 8, 20, 30, tzinfo=UTC)
+              assert within_probe("30 22 * * *", winter)
+              assert within_probe("30 22 * * *", summer)
+              assert within_probe("40 9 * * *", winter.replace(hour=8, minute=40))
+              assert within_probe("40 9 * * *", summer.replace(hour=7, minute=40))
+              assert not within_probe("30 22 * * *", winter + timedelta(minutes=45))
+              assert not within_probe("30 22 * * *", summer - timedelta(seconds=1))
+              assert not within_probe("unknown", summer)
+              fixture = build("completed", "success")
+              fixture["workflow_runs"][0]["created_at"] = (winter - timedelta(minutes=45)).isoformat()
+              assert evaluate(fixture, now=winter, freshness=timedelta(minutes=45)) == "LATEST_SCHEDULED_WORKFLOW_SUCCEEDED"
+              assert evaluate(fixture, now=winter + timedelta(seconds=1), freshness=timedelta(minutes=45)) == "NO_RECENT_SCHEDULED_WORKFLOW_METADATA"
+              assert evaluate({"workflow_runs":[]}, now=winter, freshness=timedelta(minutes=45)) == "NO_RECENT_SCHEDULED_WORKFLOW_METADATA"
 
           check_fixtures()
           if os.environ.get("CHECK_MODE") == "pull_request":
               print("METADATA_FIXTURES_OK")
               sys.exit(0)
-          if os.environ.get("CHECK_MODE") != "workflow_dispatch":
+          mode = os.environ.get("CHECK_MODE")
+          if mode not in {"workflow_dispatch", "schedule"}:
               sys.exit(2)
           try:
-              with urllib.request.urlopen(API + QUERY, timeout=15) as result:
-                  raw = result.read(1024 * 1024 + 1)
-                  value = evaluate(json.loads(raw)) if len(raw) <= 1024 * 1024 else "METADATA_NOT_VERIFIABLE"
+              if mode == "schedule":
+                  now = datetime.now(UTC)
+                  if not within_probe(os.environ.get("CHECK_SCHEDULE"), now):
+                      value = "PROBE_WINDOW_NOT_VERIFIABLE"
+                  elif (read_public_json(CONFIG).get("sha") != COLLECTION_BLOB):
+                      value = "COLLECTION_WINDOW_NOT_VERIFIABLE"
+                  else:
+                      # The startup timestamp is used for policy; current timestamp
+                      # bounds the read API snapshot after the request returns.
+                      runs = read_public_json(API + QUERY)
+                      value = evaluate(runs, now=datetime.now(UTC), freshness=timedelta(minutes=45))
+              else:
+                  value = evaluate(read_public_json(API + QUERY))
           except (OSError, ValueError, TypeError, KeyError, AttributeError):
               value = "METADATA_NOT_VERIFIABLE"
+          if mode == "schedule":
+              if value == "LATEST_SCHEDULED_WORKFLOW_FAILED":
+                  # A0 owns terminal-failure notifications. Keep this probe non-duplicative.
+                  value = "RECENT_TERMINAL_FAILURE_A0_SCOPE"
+              elif value.startswith("LATEST_"):
+                  value = "RECENT_" + value[len("LATEST_"):]
           print(value)
-          sys.exit(1 if value in {"LATEST_SCHEDULED_WORKFLOW_FAILED", "METADATA_NOT_VERIFIABLE"} else 0)
+          errors = {"LATEST_SCHEDULED_WORKFLOW_FAILED", "NO_RECENT_SCHEDULED_WORKFLOW_METADATA",
+                    "METADATA_NOT_VERIFIABLE", "COLLECTION_WINDOW_NOT_VERIFIABLE", "PROBE_WINDOW_NOT_VERIFIABLE"}
+          sys.exit(1 if value in errors else 0)
           PY
 
   collection-attention:
