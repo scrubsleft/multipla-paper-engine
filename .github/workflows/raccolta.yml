@@ -25,7 +25,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          repository: scrubsleft/multipla-paper-data
+          token: ${{ secrets.PAPER_DATA_TOKEN }}
+          ref: eeaeb494561483d98cb428540de3de928e7bb6b1
           path: motore
           persist-credentials: false
       - name: Apri archivio privato
