@@ -32,7 +32,7 @@ jobs:
           python3 -I - <<'PY'
           from datetime import UTC, datetime, timedelta
           from zoneinfo import ZoneInfo
-          import json, os, sys, urllib.request
+          import io, json, os, sys, time, urllib.error, urllib.request
 
           ROOT = "scrubsleft/multipla-paper-engine"
           PATH = ".github/workflows/raccolta.yml"
@@ -78,12 +78,30 @@ jobs:
               due = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
               return timedelta(0) <= now - due.astimezone(UTC) <= timedelta(minutes=30)
 
-          def read_public_json(url):
-              with urllib.request.urlopen(url, timeout=15) as result:
-                  raw = result.read(1024 * 1024 + 1)
-              if len(raw) > 1024 * 1024:
-                  raise ValueError("metadata response too large")
-              return json.loads(raw)
+          def read_public_json(url, *, open_url=urllib.request.urlopen, pause=time.sleep):
+              if url not in (CONFIG, API + QUERY):
+                  raise ValueError("unexpected metadata endpoint")
+              endpoint = "CONFIG" if url == CONFIG else "RUNS"
+              for attempt in range(2):
+                  try:
+                      with open_url(url, timeout=10) as result:
+                          raw = result.read(1024 * 1024 + 1)
+                      if len(raw) > 1024 * 1024:
+                          raise ValueError("metadata response too large")
+                      return json.loads(raw)
+                  except urllib.error.HTTPError as err:
+                      # Rate limiting and access errors are not retryable here.
+                      print(f"METADATA_{endpoint}_HTTP_{int(err.code)}", file=sys.stderr)
+                      if attempt or not 500 <= err.code <= 599:
+                          raise
+                  except (urllib.error.URLError, TimeoutError):
+                      print(f"METADATA_{endpoint}_TRANSPORT", file=sys.stderr)
+                      if attempt:
+                          raise
+                  except (ValueError, UnicodeError):
+                      print(f"METADATA_{endpoint}_FORMAT", file=sys.stderr)
+                      raise
+                  pause(1)
 
           def check_fixtures():
               def build(status, conclusion):
@@ -111,6 +129,26 @@ jobs:
               assert evaluate(fixture, now=winter, freshness=timedelta(minutes=45)) == "LATEST_SCHEDULED_WORKFLOW_SUCCEEDED"
               assert evaluate(fixture, now=winter + timedelta(seconds=1), freshness=timedelta(minutes=45)) == "NO_RECENT_SCHEDULED_WORKFLOW_METADATA"
               assert evaluate({"workflow_runs":[]}, now=winter, freshness=timedelta(minutes=45)) == "NO_RECENT_SCHEDULED_WORKFLOW_METADATA"
+
+              def transient(url, *, timeout):
+                  steps.append((url, timeout))
+                  if len(steps) == 1:
+                      raise urllib.error.HTTPError(url, 503, "", {}, None)
+                  return io.BytesIO(b'{"sha":"abc"}')
+              steps = []
+              assert read_public_json(CONFIG, open_url=transient, pause=lambda _: None) == {"sha":"abc"}
+              assert steps == [(CONFIG, 10), (CONFIG, 10)]
+              for status in (403, 429):
+                  requests = []
+                  def denied(url, *, timeout):
+                      requests.append(url)
+                      raise urllib.error.HTTPError(url, status, "", {}, None)
+                  try:
+                      read_public_json(API + QUERY, open_url=denied, pause=lambda _: None)
+                  except urllib.error.HTTPError as err:
+                      assert err.code == status and requests == [API + QUERY]
+                  else:
+                      raise AssertionError("HTTP status was accepted")
 
           check_fixtures()
           if os.environ.get("CHECK_MODE") == "pull_request":
