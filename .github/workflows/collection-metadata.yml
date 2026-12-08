@@ -32,7 +32,7 @@ jobs:
           python3 -I - <<'PY'
           from datetime import UTC, datetime, timedelta
           from zoneinfo import ZoneInfo
-          import json, os, sys, urllib.request
+          import io, json, os, sys, time, urllib.error, urllib.request
 
           ROOT = "scrubsleft/multipla-paper-engine"
           PATH = ".github/workflows/raccolta.yml"
@@ -78,12 +78,33 @@ jobs:
               due = local.replace(hour=hour, minute=minute, second=0, microsecond=0)
               return timedelta(0) <= now - due.astimezone(UTC) <= timedelta(minutes=30)
 
-          def read_public_json(url):
-              with urllib.request.urlopen(url, timeout=15) as result:
-                  raw = result.read(1024 * 1024 + 1)
-              if len(raw) > 1024 * 1024:
-                  raise ValueError("metadata response too large")
-              return json.loads(raw)
+          def emit_diagnostic(code):
+              print(code, file=sys.stderr)
+
+          def read_public_json(url, *, open_url=urllib.request.urlopen, pause=time.sleep, diagnostic=emit_diagnostic):
+              if url not in (CONFIG, API + QUERY):
+                  raise ValueError("unexpected metadata endpoint")
+              endpoint = "CONFIG" if url == CONFIG else "RUNS"
+              for attempt in range(2):
+                  try:
+                      with open_url(url, timeout=10) as result:
+                          raw = result.read(1024 * 1024 + 1)
+                      if len(raw) > 1024 * 1024:
+                          raise ValueError("metadata response too large")
+                      return json.loads(raw)
+                  except urllib.error.HTTPError as err:
+                      # Rate limiting and access errors are not retryable here.
+                      diagnostic(f"METADATA_{endpoint}_HTTP_{int(err.code)}")
+                      if attempt or not 500 <= err.code <= 599:
+                          raise
+                  except (urllib.error.URLError, TimeoutError):
+                      diagnostic(f"METADATA_{endpoint}_TRANSPORT")
+                      if attempt:
+                          raise
+                  except (ValueError, UnicodeError):
+                      diagnostic(f"METADATA_{endpoint}_FORMAT")
+                      raise
+                  pause(1)
 
           def check_fixtures():
               def build(status, conclusion):
@@ -112,11 +133,37 @@ jobs:
               assert evaluate(fixture, now=winter + timedelta(seconds=1), freshness=timedelta(minutes=45)) == "NO_RECENT_SCHEDULED_WORKFLOW_METADATA"
               assert evaluate({"workflow_runs":[]}, now=winter, freshness=timedelta(minutes=45)) == "NO_RECENT_SCHEDULED_WORKFLOW_METADATA"
 
-          check_fixtures()
-          if os.environ.get("CHECK_MODE") == "pull_request":
+              def check_transport(first, expected, *, retry):
+                  requests, wait, diagnostics = [], [], []
+                  def mock_open(url, *, timeout):
+                      requests.append((url, timeout))
+                      if len(requests) == 1 and isinstance(first, Exception):
+                          raise first
+                      return io.BytesIO(first if isinstance(first, bytes) else b'{"ok":true}')
+                  try:
+                      reply = read_public_json(CONFIG, open_url=mock_open, pause=wait.append,
+                                               diagnostic=diagnostics.append)
+                      assert retry and reply == {"ok":True}
+                  except (urllib.error.HTTPError, urllib.error.URLError, ValueError):
+                      assert not retry
+                  assert requests == [(CONFIG, 10)] * (1 + retry)
+                  assert wait == ([1] if retry else [])
+                  assert diagnostics == [expected]
+
+              check_transport(urllib.error.HTTPError(CONFIG, 503, "", {}, None),
+                              "METADATA_CONFIG_HTTP_503", retry=True)
+              check_transport(urllib.error.URLError("fixture"),
+                              "METADATA_CONFIG_TRANSPORT", retry=True)
+              for status in (403, 429):
+                  check_transport(urllib.error.HTTPError(CONFIG, status, "", {}, None),
+                                  f"METADATA_CONFIG_HTTP_{status}", retry=False)
+              check_transport(b'{broken', "METADATA_CONFIG_FORMAT", retry=False)
+
+          mode = os.environ.get("CHECK_MODE")
+          if mode == "pull_request":
+              check_fixtures()
               print("METADATA_FIXTURES_OK")
               sys.exit(0)
-          mode = os.environ.get("CHECK_MODE")
           if mode not in {"workflow_dispatch", "schedule"}:
               sys.exit(2)
           try:
