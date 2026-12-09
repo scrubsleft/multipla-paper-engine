@@ -26,6 +26,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Mask storage metadata
+        working-directory: .
+        shell: bash
+        run: |
+          echo "::add-mask::${GITHUB_REPOSITORY_OWNER}/multipla-paper-data"
+          echo "::add-mask::multipla-paper-data"
       - uses: actions/checkout@v6
         with:
           repository: scrubsleft/multipla-paper-data
@@ -33,24 +39,48 @@ jobs:
           ref: 30ccac3d655269673b3876156bdf3e0535e360c3
           path: motore
           persist-credentials: false
-      - name: Apri archivio privato
-        uses: actions/checkout@v6
-        with:
-          repository: scrubsleft/multipla-paper-data
-          ref: main
-          fetch-depth: 0
-          path: archivio
-          token: ${{ secrets.PAPER_DATA_TOKEN }}
+      - name: Prepare archive
+        working-directory: .
+        env:
+          ARCHIVE_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          auth=$(printf 'x-access-token:%s' "$ARCHIVE_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          export GIT_TERMINAL_PROMPT=0
+          {
+            git init -q archivio &&
+            git -C archivio remote add origin "https://github.com/${GITHUB_REPOSITORY_OWNER}/multipla-paper-data.git" &&
+            git -C archivio config remote.origin.fetch '+refs/heads/main:refs/remotes/origin/main' &&
+            git -C archivio config remote.origin.tagOpt --no-tags &&
+            git -C archivio fetch -q --no-tags origin &&
+            git -C archivio checkout -q -b main --track origin/main
+          } >/dev/null 2>&1 || { echo "ARCHIVE_UNAVAILABLE"; exit 1; }
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Esegui
         env:
+          ARCHIVE_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
           RACCOLTA_CONFIG: ${{ secrets.RACCOLTA_CONFIG }}
           RACCOLTA_PERIMETRO_PROVA: ${{ github.event_name == 'schedule' && github.event.schedule == '0 9 * * *' && 'V9.2-PROVA-UEFA-01' || '' }}
           INPUT_MODE: ${{ inputs.modo }}
           SCHEDULE: ${{ github.event.schedule }}
-        run: bash "$GITHUB_WORKSPACE/motore/avvia.sh" >/dev/null 2>&1
+        shell: bash
+        run: |
+          set -euo pipefail
+          auth=$(printf 'x-access-token:%s' "$ARCHIVE_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          unset ARCHIVE_TOKEN
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          export GIT_TERMINAL_PROMPT=0
+          unset auth
+          bash "$GITHUB_WORKSPACE/motore/avvia.sh" >/dev/null 2>&1
 
   validate-offline:
     if: github.event_name == 'pull_request'
@@ -67,7 +97,7 @@ jobs:
         run: |
           python - <<'PY'
           from pathlib import Path
-          import re
+          import re, subprocess, textwrap
           w = Path(".github/workflows/raccolta.yml").read_text()
           live, offline = w.split("  validate-offline:\n", 1)
           assert "if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'" in live
@@ -77,5 +107,12 @@ jobs:
           assert "timezone: Europe/Rome" in live
           assert re.search(r"ref: [a-f0-9]{40}\n\s+path: motore", live)
           assert "RACCOLTA_PERIMETRO_PROVA:" in live
-          print("PASS: live guard, immutable pin, original schedules, offline PR isolation")
+          assert "fetch-depth: 0" not in live
+          assert "remote.origin.fetch '+refs/heads/main:refs/remotes/origin/main'" in live
+          assert "checkout -q -b main --track origin/main" in live
+          assert "} >/dev/null 2>&1 || { echo \"ARCHIVE_UNAVAILABLE\"" in live
+          assert live.index("Mask storage metadata") < live.index("uses: actions/checkout")
+          for shell in re.findall(r"(?m)^        run: \|\n((?: {10}[^\n]*\n)+)", live):
+              subprocess.run(["bash", "-n"], input=textwrap.dedent(shell), text=True, check=True)
+          print("PASS: live guard, pin, schedules, offline PR isolation, quiet main-only checkout")
           PY
