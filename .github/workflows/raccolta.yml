@@ -30,8 +30,9 @@ jobs:
         working-directory: .
         shell: bash
         run: |
-          echo "::add-mask::${GITHUB_REPOSITORY_OWNER}/multipla-paper-data"
-          echo "::add-mask::multipla-paper-data"
+          printf -v storage '%s-%s-%s' multipla paper data
+          echo "::add-mask::${GITHUB_REPOSITORY_OWNER}/$storage"
+          echo "::add-mask::$storage"
       - uses: actions/checkout@v6
         with:
           repository: scrubsleft/multipla-paper-data
