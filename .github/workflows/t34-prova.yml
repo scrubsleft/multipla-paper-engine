@@ -1,0 +1,236 @@
+name: T3 T4 PROVA
+on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/t34-prova.yml']
+  schedule:
+    - cron: "30 23 * * *"
+      timezone: Europe/Rome
+    - cron: "0 8 * * *"
+      timezone: Europe/Rome
+  workflow_dispatch:
+    inputs:
+      stage:
+        required: true
+        type: choice
+        options: [T3, T4]
+permissions:
+  contents: read
+jobs:
+  config:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, os, re, subprocess, textwrap
+          from tempfile import TemporaryDirectory
+          w = Path(".github/workflows/t34-prova.yml").read_text()
+          verify, live = w.split("  private-prova:\n")
+          assert re.findall(r'(?m)^    - cron: "([^"]+)"$', verify) == ["30 23 * * *", "0 8 * * *"]
+          assert re.findall(r"(?m)^      timezone: Europe/Rome$", verify) == ["      timezone: Europe/Rome"] * 2
+          assert ("secrets" + ".") not in verify
+          assert "RACCOLTA_CONFIG" not in live and ("upload" + "-artifact") not in live
+          assert "github.repository_owner" in live and "refs/heads/main" in live
+          assert "MASTER_STAGE_CODE_SHA" in live and "T34_AUTO_ENABLED" in live
+          assert live.count("secrets" + ".PAPER_DATA_TOKEN") == 2
+          assert live.index("Authorize stage and clock") < live.index("secrets" + ".PAPER_DATA_TOKEN")
+          assert "data/prova/{stage.lower()}-auto" in live
+          assert "push --quiet origin HEAD:refs/heads/main" in live
+          for script in re.findall(r"(?m)        run: \|\n((?: {10}[^\n]*\n|\n)+)", live):
+              subprocess.run(["bash", "-n"], input=textwrap.dedent(script), text=True, check=True)
+          archive = textwrap.dedent(live.split("      - name: Append only a private PROVA record\n")[1]
+                                   .split("        run: |\n", 1)[1])
+          with TemporaryDirectory() as td:
+              base = Path(td)
+              remote, checkout = base / "remote", base / "t34-private/archive"
+              out = checkout.parent / "out"
+              out.mkdir(parents=True)
+              def git(*args):
+                  return subprocess.check_output(["git", *map(str, args)], text=True,
+                                                 stderr=subprocess.STDOUT).strip()
+              git("init", "--bare", remote)
+              git("init", "-b", "main", checkout)
+              git("-C", checkout, "-c", "user.name=CI", "-c", "user.email=ci@example.test",
+                  "commit", "--allow-empty", "-m", "Fixture")
+              git("-C", checkout, "remote", "add", "origin", remote)
+              git("-C", checkout, "push", "-u", "origin", "main")
+              def write(stage, started, status, **extra):
+                  record = dict(schema="master-auto-stage-prova/1", stage=stage, mode="PAPER_ONLY",
+                                prova=True, lock_at=None, started_at=started, status=status,
+                                slot_date_rome="2026-12-10")
+                  (out / "report.json").write_text(json.dumps({**record, **extra}))
+                  env = {**os.environ, "RUNNER_TEMP": td, "ARCHIVE_TOKEN": "fixture",
+                         "STAGE": stage, "DAY": "2026-12-10", "GITHUB_RUN_ID": "7", "GITHUB_RUN_ATTEMPT": "1"}
+                  return subprocess.run(["bash"], input=archive, env=env, text=True, capture_output=True)
+              t3, t4 = "2026-12-10T23:30:01+01:00", "2026-12-10T08:03:00+01:00"
+              assert write("T3", t3, "DIAGNOSTIC_ONLY").returncode == 0
+              tip = git("--git-dir", remote, "rev-parse", "main")
+              assert write("T3", t3, "DIAGNOSTIC_ONLY").returncode == 0
+              assert git("--git-dir", remote, "rev-parse", "main") == tip
+              assert write("T3", t3, "DIAGNOSTIC_ONLY", conflict=True).returncode != 0
+              assert write("T4", t4, "COMPLETE", lock_at=t4).returncode != 0
+              assert write("T4", "2026-12-10T08:30:00+01:00", "COMPLETE").returncode != 0
+              assert write("T4", t4, "COMPLETE").returncode == 0
+              assert git("--git-dir", remote, "ls-tree", "-r", "--name-only", "main").splitlines() == [
+                  "data/prova/t3-auto/attempts/2026-12-10/7-1.json", "data/prova/t4-auto/2026-12-10.json"]
+          PY
+
+  private-prova:
+    if: >-
+      github.repository == 'scrubsleft/multipla-paper-engine' &&
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'schedule' && vars.T34_AUTO_ENABLED == 'true') ||
+       (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner &&
+        github.triggering_actor == github.repository_owner))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 7
+    concurrency:
+      group: master-t34-prova
+      cancel-in-progress: false
+    steps:
+      - name: Authorize stage and clock
+        id: slot
+        shell: bash
+        env:
+          REQUESTED: ${{ inputs.stage }}
+          CRON: ${{ github.event.schedule }}
+        run: |
+          set -euo pipefail
+          case "$GITHUB_EVENT_NAME:$CRON:$REQUESTED" in
+            "schedule:30 23 * * *:") stage=T3 ;;
+            "schedule:0 8 * * *:") stage=T4 ;;
+            "workflow_dispatch::T3") stage=T3 ;;
+            "workflow_dispatch::T4") stage=T4 ;;
+            *) echo STAGE_UNVERIFIED; exit 1 ;;
+          esac
+          read -r day minute < <(TZ=Europe/Rome date '+%F %H%M')
+          case "$stage:$minute" in
+            T3:233[0-9]|T3:234[0-4]|T4:080[0-9]|T4:081[0-9]|T4:082[0-9]) ;;
+            *) echo OUTSIDE_STAGE_WINDOW; exit 1 ;;
+          esac
+          printf 'stage=%s\nday=%s\n' "$stage" "$day" >> "$GITHUB_OUTPUT"
+      - name: Open private input snapshot
+        shell: bash
+        env:
+          ARCHIVE_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
+          ENGINE_SHA: ${{ secrets.MASTER_STAGE_CODE_SHA }}
+          STAGE: ${{ steps.slot.outputs.stage }}
+        run: |
+          set -euo pipefail
+          umask 077
+          [[ -n "$ARCHIVE_TOKEN" && "$ENGINE_SHA" =~ ^[0-9a-f]{40}$ ]] || { echo STAGE_CONFIG_INCOMPLETE; exit 1; }
+          dir="$RUNNER_TEMP/t34-private"
+          mkdir -p "$dir"
+          printf -v storage '%s-%s-%s' multipla paper data
+          echo "::add-mask::$storage"
+          auth=$(printf 'x-access-token:%s' "$ARCHIVE_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          export GIT_TERMINAL_PROMPT=0
+          {
+            git init -q "$dir/archive"
+            git -C "$dir/archive" remote add origin "https://github.com/${GITHUB_REPOSITORY_OWNER}/$storage.git"
+            git -C "$dir/archive" fetch -q origin refs/heads/main:refs/remotes/origin/main
+            git -C "$dir/archive" checkout -q --detach refs/remotes/origin/main
+            git -C "$dir/archive" merge-base --is-ancestor "$ENGINE_SHA" refs/remotes/origin/main
+            git -C "$dir/archive" worktree add -q --detach "$dir/code" "$ENGINE_SHA"
+            test -f "$dir/code/auto_${STAGE,,}_v92.py"
+          } >/dev/null 2>&1 || { echo PRIVATE_INPUTS_UNAVAILABLE; exit 1; }
+      - name: Calculate without provider configuration
+        shell: bash
+        env:
+          STAGE: ${{ steps.slot.outputs.stage }}
+          DAY: ${{ steps.slot.outputs.day }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/t34-private"
+          canonical="data/prova/${STAGE,,}-auto/$DAY.json"
+          if git -C "$dir/archive" cat-file -e "HEAD:$canonical" 2>/dev/null; then
+            echo STAGE_CANONICAL_PRESENT
+            exit 0
+          fi
+          python3 -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))'
+          env -i PATH="$PATH" HOME="$dir" python3 -I -B -c 'import runpy,sys; p=sys.argv.pop(1); sys.path.insert(0,p.rsplit("/",1)[0]); runpy.run_path(p,run_name="__main__")' \
+              "$dir/code/auto_${STAGE,,}_v92.py" --private-git "$dir/archive" --private-output "$dir/out" \
+              >/dev/null 2>&1 || { echo PRIVATE_COMPUTE_UNAVAILABLE; exit 1; }
+          test -f "$dir/out/report.json" || { echo PRIVATE_REPORT_UNAVAILABLE; exit 1; }
+      - name: Append only a private PROVA record
+        shell: bash
+        env:
+          ARCHIVE_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
+          STAGE: ${{ steps.slot.outputs.stage }}
+          DAY: ${{ steps.slot.outputs.day }}
+        run: |
+          set -euo pipefail
+          umask 077
+          dir="$RUNNER_TEMP/t34-private"
+          source="$dir/out/report.json"
+          if [[ ! -f "$source" ]]; then exit 0; fi
+          route=$(python3 - "$source" 2>/dev/null <<'PY'
+          from datetime import date, datetime, time
+          import json, os, re, sys
+          from zoneinfo import ZoneInfo
+          with open(sys.argv[1], "rb") as f:
+              raw = f.read(4 * 1024 * 1024 + 1)
+          assert len(raw) <= 4 * 1024 * 1024
+          d = json.loads(raw)
+          stage, day = os.environ["STAGE"], os.environ["DAY"]
+          assert stage in {"T3", "T4"} and date.fromisoformat(day).isoformat() == day
+          assert d["schema"] == "master-auto-stage-prova/1" and d["stage"] == stage
+          assert d["slot_date_rome"] == day
+          assert d["prova"] is True and d["mode"] == "PAPER_ONLY" and d["lock_at"] is None
+          stamp = datetime.fromisoformat(d["started_at"])
+          assert stamp.utcoffset() is not None
+          rome = stamp.astimezone(ZoneInfo("Europe/Rome"))
+          lo, hi = (time(23, 30), time(23, 45)) if stage == "T3" else (time(8, 0), time(8, 30))
+          assert rome.date().isoformat() == day and lo <= rome.time() < hi
+          status = d["status"]
+          assert status in {"COMPLETE", "DIAGNOSTIC_ONLY", "BLOCKED"}
+          prefix = f"data/prova/{stage.lower()}-auto"
+          if status == "COMPLETE":
+              print(status, f"{prefix}/{day}.json")
+          else:
+              run, attempt = (os.environ[k] for k in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT"))
+              assert re.fullmatch(r"[1-9][0-9]{0,19}", run)
+              assert re.fullmatch(r"[1-9][0-9]{0,8}", attempt)
+              print(status, f"{prefix}/attempts/{day}/{run}-{attempt}.json")
+          PY
+          ) || { echo PRIVATE_REPORT_INVALID; exit 1; }
+          read -r status path <<< "$route"
+          gitcmd() { git -C "$dir/archive" "$@"; }
+          auth=$(printf 'x-access-token:%s' "$ARCHIVE_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          export GIT_TERMINAL_PROMPT=0
+          append() {
+            local i
+            for i in 1 2; do
+              gitcmd fetch -q origin refs/heads/main:refs/remotes/origin/main || continue
+              if gitcmd cat-file -e "refs/remotes/origin/main:$path" 2>/dev/null; then
+                gitcmd show "refs/remotes/origin/main:$path" | cmp -s - "$source"
+                return $?
+              fi
+              gitcmd reset -q --hard refs/remotes/origin/main || return 1
+              mkdir -p "$dir/archive/$(dirname "$path")"
+              cp "$source" "$dir/archive/$path" || return 1
+              gitcmd add -- "$path" || return 1
+              gitcmd -c user.name='MASTER PROVA' -c user.email='actions@users.noreply.github.com' commit -qm 'Archive private stage PROVA' -- "$path" || return 1
+              gitcmd push --quiet origin HEAD:refs/heads/main && return 0
+            done
+            return 1
+          }
+          append >/dev/null 2>&1 || { echo PRIVATE_ARCHIVE_NOT_VERIFIED; exit 1; }
+          case "$status" in
+            COMPLETE) echo STAGE_PROVA_ARCHIVED ;;
+            DIAGNOSTIC_ONLY) echo STAGE_PROVA_DIAGNOSTIC_ARCHIVED ;;
+            BLOCKED) echo STAGE_PROVA_BLOCKED_ARCHIVED; exit 1 ;;
+          esac
