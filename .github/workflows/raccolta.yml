@@ -1,4 +1,5 @@
 name: raccolta-quote
+run-name: ${{ github.event_name == 'schedule' && github.event.schedule == '0 9 * * *' && 'Raccolta ordinaria' || 'raccolta-quote' }}
 on:
   pull_request:
     branches: [main]
