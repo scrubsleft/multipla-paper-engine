@@ -40,7 +40,7 @@ jobs:
           assert "github.event.workflow_run.display_title == 'Raccolta ordinaria'" in run
           assert "github.event.workflow_run.event == 'schedule'" in run
           assert "github.event.workflow_run.conclusion == 'success'" in run
-          assert run.index("Require active T1 window") < run.index("secrets.PAPER_DATA_TOKEN")
+          assert run.index("Require active T1 window") < run.index("secrets" + ".PAPER_DATA_TOKEN")
           assert "data/prova/t1-auto/attempts/{day}/{run}-{attempt}.json" in run
           assert "cmp -s" in run
           assert ("upload" + "-artifact") not in w
@@ -115,13 +115,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          minute=$(TZ=Europe/Rome date +%H%M)
-          if [[ "$minute" < 0915 || ! "$minute" < 0930 ]]; then
-            echo "T1_WINDOW_CLOSED"
-            [[ "$GITHUB_EVENT_NAME" == workflow_run ]] && exit 0
-            exit 1
-          fi
-          echo "active=true" >> "$GITHUB_OUTPUT"
+          for i in {0..8}; do
+            minute=$(TZ=Europe/Rome date +%H%M)
+            if [[ ! "$minute" < 0915 && "$minute" < 0930 ]]; then
+              echo "active=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [[ "$GITHUB_EVENT_NAME" != workflow_run || "$minute" < 0913 || ! "$minute" < 0915 || "$i" == 8 ]]; then
+              break
+            fi
+            sleep 15
+          done
+          echo "T1_WINDOW_CLOSED"
+          [[ "$GITHUB_EVENT_NAME" == workflow_run ]] && exit 0
+          exit 1
       - name: Fetch private inputs
         if: steps.window.outputs.active == 'true'
         env:
@@ -146,6 +153,20 @@ jobs:
             git init -q "$dir/archive"
             git -C "$dir/archive" remote add origin "$private_origin"
             git -C "$dir/archive" fetch -q origin refs/heads/main:refs/remotes/origin/main
+            day=$(TZ=Europe/Rome date +%F)
+            for i in {0..5}; do
+              minute=$(TZ=Europe/Rome date +%H%M)
+              [[ "$minute" < 0930 ]] || break
+              if git -C "$dir/archive" cat-file -e "refs/remotes/origin/main:data/prova/t1-auto/$day.json" ||
+                 { git -C "$dir/archive" cat-file -e "refs/remotes/origin/main:data/evidenze/t1/autorizzazioni.json" &&
+                   git -C "$dir/archive" cat-file -e "refs/remotes/origin/main:data/evidenze/t1/manifest-$day.json"; }; then
+                break
+              fi
+              [[ "$i" != 5 ]] || break
+              sleep 15
+              [[ $(TZ=Europe/Rome date +%H%M) < 0930 ]] || break
+              git -C "$dir/archive" fetch -q origin refs/heads/main:refs/remotes/origin/main
+            done
             git -C "$dir/archive" checkout -q --detach refs/remotes/origin/main
             git -C "$dir/archive" merge-base --is-ancestor "$T1_CODE" refs/remotes/origin/main
             git -C "$dir/archive" worktree add -q --detach "$dir/code" "$T1_CODE"
