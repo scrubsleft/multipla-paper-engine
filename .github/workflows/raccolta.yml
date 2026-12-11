@@ -1,120 +1,39 @@
-name: raccolta-quote
-run-name: ${{ github.event_name == 'schedule' && github.event.schedule == '0 9 * * *' && 'Raccolta ordinaria' || 'raccolta-quote' }}
+name: Standalone historical research
 on:
-  pull_request:
-    branches: [main]
-    paths: ['.github/workflows/raccolta.yml']
   workflow_dispatch:
-    inputs:
-      modo:
-        description: "Modalità operativa"
-        default: "raccolta"
-  schedule:
-    - cron: "0 9 * * *"
-      timezone: Europe/Rome
-    - cron: "*/10 5-21 * * *"
-permissions:
-  contents: read
+permissions: {}
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && 'raccolta-config-check' || 'raccolta' }}
+  group: odds-history-2026-isolated
   cancel-in-progress: false
 jobs:
-  run:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
-    defaults:
-      run:
-        working-directory: archivio
+  scan:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/qa/provider-history-year-20261211' && github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 350
     steps:
-      - name: Mask storage metadata
-        working-directory: .
-        shell: bash
-        run: |
-          printf -v storage '%s-%s-%s' multipla paper data
-          echo "::add-mask::${GITHUB_REPOSITORY_OWNER}/$storage"
-          echo "::add-mask::$storage"
-      - uses: actions/checkout@v6
-        with:
-          repository: scrubsleft/multipla-paper-data
-          token: ${{ secrets.PAPER_DATA_TOKEN }}
-          ref: 30ccac3d655269673b3876156bdf3e0535e360c3
-          path: motore
-          persist-credentials: false
-      - name: Prepare archive
-        working-directory: .
+      - name: Run trusted private research
         env:
-          ARCHIVE_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
+          ODDSPAPI_KEY: ${{ secrets.ODDSPAPI_KEY }}
+          RACCOLTA_CONFIG: ${{ secrets.RACCOLTA_CONFIG }}
+          PRIVATE_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
+          PIN: 3b46480f17b4ff15ce327654bd3ecd2108fd4257
         shell: bash
         run: |
           set -euo pipefail
           umask 077
-          auth=$(printf 'x-access-token:%s' "$ARCHIVE_TOKEN" | base64 -w0)
+          if [[ -z "$PRIVATE_TOKEN" ]]; then echo PRIVATE_ACCESS_UNAVAILABLE; exit 1; fi
+          export RESEARCH_REPO="$RUNNER_TEMP/private-historical-research"
+          printf -v dest '%s-%s-%s' multipla paper data
+          echo "::add-mask::$dest"
+          auth=$(printf 'x-access-token:%s' "$PRIVATE_TOKEN" | base64 -w0)
           echo "::add-mask::$auth"
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
           export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
           export GIT_TERMINAL_PROMPT=0
-          {
-            git init -q archivio &&
-            git -C archivio remote add origin "https://github.com/${GITHUB_REPOSITORY_OWNER}/multipla-paper-data.git" &&
-            git -C archivio config remote.origin.fetch '+refs/heads/main:refs/remotes/origin/main' &&
-            git -C archivio config remote.origin.tagOpt --no-tags &&
-            git -C archivio fetch -q --no-tags origin &&
-            git -C archivio checkout -q -b main --track origin/main
-          } >/dev/null 2>&1 || { echo "ARCHIVE_UNAVAILABLE"; exit 1; }
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - name: Esegui
-        env:
-          ARCHIVE_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
-          RACCOLTA_CONFIG: ${{ secrets.RACCOLTA_CONFIG }}
-          RACCOLTA_PERIMETRO_PROVA: ${{ github.event_name == 'schedule' && github.event.schedule == '0 9 * * *' && 'V9.2-PROVA-UEFA-01' || '' }}
-          INPUT_MODE: ${{ inputs.modo }}
-          SCHEDULE: ${{ github.event.schedule }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          auth=$(printf 'x-access-token:%s' "$ARCHIVE_TOKEN" | base64 -w0)
-          echo "::add-mask::$auth"
-          unset ARCHIVE_TOKEN
-          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
-          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
-          export GIT_TERMINAL_PROMPT=0
-          unset auth
-          bash "$GITHUB_WORKSPACE/motore/avvia.sh" >/dev/null 2>&1
-
-  validate-offline:
-    if: github.event_name == 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v6
-        with:
-          python-version: "3.12"
-      - name: Validate collection configuration (no provider requests)
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          import re, subprocess, textwrap
-          w = Path(".github/workflows/raccolta.yml").read_text()
-          live, offline = w.split("  validate-offline:\n", 1)
-          assert "if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'" in live
-          assert "if: github.event_name == 'pull_request'" in offline
-          assert ("$" + "{{ secrets.") not in offline and ("avvia" + ".sh") not in offline
-          assert re.findall(r'cron: "([^"]+)"', live) == ["0 9 * * *", "*/10 5-21 * * *"]
-          assert "timezone: Europe/Rome" in live
-          assert re.search(r"ref: [a-f0-9]{40}\n\s+path: motore", live)
-          assert "RACCOLTA_PERIMETRO_PROVA:" in live
-          assert "fetch-depth: 0" not in live
-          assert "remote.origin.fetch '+refs/heads/main:refs/remotes/origin/main'" in live
-          assert "checkout -q -b main --track origin/main" in live
-          assert "} >/dev/null 2>&1 || { echo \"ARCHIVE_UNAVAILABLE\"" in live
-          assert live.index("Mask storage metadata") < live.index("uses: actions/checkout")
-          for shell in re.findall(r"(?m)^        run: \|\n((?: {10}[^\n]*\n)+)", live):
-              subprocess.run(["bash", "-n"], input=textwrap.dedent(shell), text=True, check=True)
-          print("PASS: live guard, pin, schedules, offline PR isolation, quiet main-only checkout")
-          PY
+          export GIT_AUTHOR_NAME='PAPER Research' GIT_COMMITTER_NAME='PAPER Research'
+          export GIT_AUTHOR_EMAIL='actions@users.noreply.github.com' GIT_COMMITTER_EMAIL='actions@users.noreply.github.com'
+          unset PRIVATE_TOKEN auth
+          git clone -q --single-branch -b research/odds-history-2026 "https://github.com/${GITHUB_REPOSITORY_OWNER}/$dest.git" "$RESEARCH_REPO" >/dev/null 2>&1 || { echo PRIVATE_ACCESS_UNAVAILABLE; exit 1; }
+          [[ $(git -C "$RESEARCH_REPO" rev-parse HEAD) == "$PIN" ]] || { echo PRIVATE_REVISION_MISMATCH; exit 1; }
+          export PYTHONPATH="$RESEARCH_REPO"
+          python3 -B "$RESEARCH_REPO/research/ht-2026/historical_scan.py"
