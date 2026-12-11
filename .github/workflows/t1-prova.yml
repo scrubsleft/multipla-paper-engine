@@ -22,7 +22,11 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6, verified on ordinary collection
+        with:
+          python-version: "3.12"
       - run: |
+          python3 -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))'
           python3 - <<'PY'
           from pathlib import Path
           import json, os, re, subprocess, textwrap
@@ -41,6 +45,8 @@ jobs:
           assert "github.event.workflow_run.event == 'schedule'" in run
           assert "github.event.workflow_run.conclusion == 'success'" in run
           assert run.index("Require active T1 window") < run.index("secrets" + ".PAPER_DATA_TOKEN")
+          assert re.search(r'actions/setup-python@[0-9a-f]{40}[^\n]*\n +with:\n +python-version: "3\.12"', run)
+          assert run.index("actions/setup-python@") < run.index("Require active T1 window")
           assert "data/prova/t1-auto/attempts/{day}/{run}-{attempt}.json" in run
           assert "cmp -s" in run
           assert ("upload" + "-artifact") not in w
@@ -110,6 +116,9 @@ jobs:
       group: t1-prova-private
       cancel-in-progress: false
     steps:
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6, verified on ordinary collection
+        with:
+          python-version: "3.12"
       - name: Require active T1 window before opening private storage
         id: window
         shell: bash
