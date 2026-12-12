@@ -50,7 +50,8 @@ jobs:
           assert "data/prova/t1-auto/attempts/{day}/{run}-{attempt}.json" in run
           assert "cmp -s" in run
           assert ("upload" + "-artifact") not in w
-          assert re.search(r"T1_CODE: [0-9a-f]{40}\n", run)
+          assert ("T1_CODE: " + "$" + "{{ secrets" + ".MASTER_STAGE_CODE_SHA }}") in run
+          assert '[[ "$T1_CODE" =~ ^[0-9a-f]{40}$ ]]' in run
           assert "push --quiet origin HEAD:refs/heads/main" in run
           for script in re.findall(r"(?m)        run: \|\n((?: {10}[^\n]*\n|\n)+)", run):
               subprocess.run(["bash", "-n"], input=textwrap.dedent(script), text=True, check=True)
@@ -224,13 +225,14 @@ jobs:
       - name: Fetch private inputs
         if: steps.window.outputs.active == 'true'
         env:
-          T1_CODE: fdb05da568b2d004097be948eb408ed4a86bb850
+          T1_CODE: ${{ secrets.MASTER_STAGE_CODE_SHA }}
           ARCHIVE_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
         shell: bash
         run: |
           set -euo pipefail
           umask 077
           dir="$RUNNER_TEMP/t1-private"
+          [[ "$T1_CODE" =~ ^[0-9a-f]{40}$ ]] || { echo "PRIVATE_CODE_PIN_INVALID"; exit 1; }
           mkdir -p "$dir"
           printf -v storage '%s-%s-%s' multipla paper data
           echo "::add-mask::${GITHUB_REPOSITORY_OWNER}/$storage"
