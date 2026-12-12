@@ -54,6 +54,53 @@ jobs:
           assert "push --quiet origin HEAD:refs/heads/main" in run
           for script in re.findall(r"(?m)        run: \|\n((?: {10}[^\n]*\n|\n)+)", run):
               subprocess.run(["bash", "-n"], input=textwrap.dedent(script), text=True, check=True)
+          assert "timeout-minutes: 19" in run
+          fetch_step = run.split("      - name: Fetch private inputs\n", 1)[1]
+          wait_script = textwrap.dedent(fetch_step.split("        run: |\n", 1)[1]
+                                        .split("      - name: Compute", 1)[0])
+          start = wait_script.index('day=$(TZ=Europe/Rome date +%F)')
+          end = wait_script.index('git -C "$dir/archive" checkout', start)
+          poll = textwrap.dedent("    " + wait_script[start:end].rstrip() + "\n")
+          mock = r'''
+          dir=/unused
+          date() {
+            if [[ "$1" == +%F ]]; then echo 2026-12-12; return; fi
+            printf '%02d%02d%02d\n' "$((now/3600))" "$((now/60%60))" "$((now%60))"
+          }
+          sleep() { now=$((now+$1)); }
+          timeout() { [[ "$1" != 0s ]]; shift; "$@"; }
+          git() {
+            case "$3" in
+              fetch) fetches=$((fetches+1)); last=$now; (( broken == 0 ));;
+              cat-file) case "$5" in
+                */autorizzazioni.json) (( catalog > 0 ));;
+                */manifest-*) (( last >= approved ));;
+                *) (( existing > 0 ));;
+              esac;;
+              *) exit 99;;
+            esac
+          }
+          fetches=0
+          last=0
+          '''
+          def poll_case(now, approved, catalog=1, existing=0, broken=0):
+              result = subprocess.run(
+                  ["bash"], text=True, capture_output=True,
+                  input=(f"now={now} approved={approved} catalog={catalog} existing={existing} broken={broken}\n"
+                         + mock + poll + '\nprintf "%s %s\\n" "$fetches" "$last"\n'))
+              if broken:
+                  assert result.returncode == 1, result
+                  return
+              assert result.returncode == 0, result
+              return tuple(map(int, result.stdout.split()))
+          first, late, end = 33300, 34170, 34185
+          assert poll_case(first, first) == (1, first)
+          assert poll_case(first, late)[1] >= late
+          assert poll_case(first, 35000)[1] == end - 1
+          assert poll_case(first, first, catalog=0)[1] == end - 1
+          assert poll_case(first, 35000, existing=1) == (1, first)
+          assert poll_case(34200, first) == (0, 0)
+          poll_case(first, first, broken=1)
           script = textwrap.dedent(run.split("      - name: Archive only the private PROVA report\n")[1]
                                    .split("        run: |\n", 1)[1])
           with TemporaryDirectory() as tmp:
@@ -111,7 +158,7 @@ jobs:
        (github.event_name == 'workflow_dispatch' && github.actor == github.repository_owner &&
         github.triggering_actor == github.repository_owner))
     runs-on: ubuntu-latest
-    timeout-minutes: 7
+    timeout-minutes: 19
     concurrency:
       group: t1-prova-private
       cancel-in-progress: false
@@ -158,28 +205,34 @@ jobs:
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
           export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
           export GIT_TERMINAL_PROMPT=0
-          {
-            git init -q "$dir/archive"
-            git -C "$dir/archive" remote add origin "$private_origin"
-            git -C "$dir/archive" fetch -q origin refs/heads/main:refs/remotes/origin/main
+          (
+            git init -q "$dir/archive" || exit 1
+            git -C "$dir/archive" remote add origin "$private_origin" || exit 1
+            # Reserve 15 seconds to start compute before the existing cutoff.
             day=$(TZ=Europe/Rome date +%F)
-            for i in {0..5}; do
-              minute=$(TZ=Europe/Rome date +%H%M)
-              [[ "$minute" < 0930 ]] || break
+            for ((i=0; i<48; i++)); do
+              hms=$(TZ=Europe/Rome date +%H%M%S)
+              [[ "$hms" < 093000 ]] || break
+              remaining=$(( (9*3600+29*60+45) - (10#${hms:0:2}*3600+10#${hms:2:2}*60+10#${hms:4:2}) ))
+              if (( i == 0 || remaining > 0 )); then
+                limit=$(( remaining > 8 || i == 0 ? 8 : remaining ))
+                if (( i == 0 && remaining > 30 )); then limit=25; fi
+                timeout "${limit}s" git -C "$dir/archive" fetch -q origin refs/heads/main:refs/remotes/origin/main || exit 1
+              fi
               if git -C "$dir/archive" cat-file -e "refs/remotes/origin/main:data/prova/t1-auto/$day.json" ||
                  { git -C "$dir/archive" cat-file -e "refs/remotes/origin/main:data/evidenze/t1/autorizzazioni.json" &&
                    git -C "$dir/archive" cat-file -e "refs/remotes/origin/main:data/evidenze/t1/manifest-$day.json"; }; then
                 break
               fi
-              [[ "$i" != 5 ]] || break
-              sleep 15
-              [[ $(TZ=Europe/Rome date +%H%M) < 0930 ]] || break
-              git -C "$dir/archive" fetch -q origin refs/heads/main:refs/remotes/origin/main
+              hms=$(TZ=Europe/Rome date +%H%M%S)
+              remaining=$(( (9*3600+29*60+45) - (10#${hms:0:2}*3600+10#${hms:2:2}*60+10#${hms:4:2}) ))
+              (( remaining > 1 )) || break
+              sleep "$(( remaining > 20 ? 20 : remaining - 1 ))"
             done
-            git -C "$dir/archive" checkout -q --detach refs/remotes/origin/main
-            git -C "$dir/archive" merge-base --is-ancestor "$T1_CODE" refs/remotes/origin/main
+            git -C "$dir/archive" checkout -q --detach refs/remotes/origin/main || exit 1
+            git -C "$dir/archive" merge-base --is-ancestor "$T1_CODE" refs/remotes/origin/main || exit 1
             git -C "$dir/archive" worktree add -q --detach "$dir/code" "$T1_CODE"
-          } >/dev/null 2>&1 || { echo "PRIVATE_INPUTS_UNAVAILABLE"; exit 1; }
+          ) >/dev/null 2>&1 || { echo "PRIVATE_INPUTS_UNAVAILABLE"; exit 1; }
       - name: Compute FULL PROVA in private staging
         if: steps.window.outputs.active == 'true'
         shell: bash
