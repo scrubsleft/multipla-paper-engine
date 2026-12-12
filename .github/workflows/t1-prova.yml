@@ -80,6 +80,7 @@ jobs:
               *) exit 99;;
             esac
           }
+          approved_input_ready() { (( catalog > 0 && last >= approved )); }
           fetches=0
           last=0
           '''
@@ -101,6 +102,41 @@ jobs:
           assert poll_case(first, 35000, existing=1) == (1, first)
           assert poll_case(34200, first) == (0, 0)
           poll_case(first, first, broken=1)
+          # Execute the exact readiness helper with versioned local Git fixtures.
+          helper = wait_script[wait_script.index("approved_input_ready() {"):start]
+          helper = helper.split("  # Reserve", 1)[0].rstrip()
+          with TemporaryDirectory() as tmp:
+              folder = Path(tmp)
+              def commit(*args):
+                  subprocess.run(["git", "-C", tmp, *args], check=True, stdout=subprocess.DEVNULL)
+              commit("init", "--quiet", "-b", "main")
+              data = folder / "data/evidenze/t1"
+              data.mkdir(parents=True)
+              cat = data / "autorizzazioni.json"
+              manifest = data / "manifest-2026-12-12.json"
+              def attest_ready():
+                  commit("add", "data")
+                  commit("-c", "user.name=CI", "-c", "user.email=ci@example.test",
+                         "commit", "--quiet", "--allow-empty", "-m", "Fixture")
+                  commit("update-ref", "refs/remotes/origin/main", "HEAD")
+                  return subprocess.run(["bash", "-s", "--", tmp], input=helper
+                                        + '\napproved_input_ready "$1" 2026-12-12\n', text=True).returncode
+              from hashlib import sha256
+              def catalog(approved):
+                  cat.write_text(json.dumps({"schema": "master-v92-t1-approved-dates/1", "approved": approved}))
+              manifest.write_bytes(b'{}\n')
+              catalog({"2026-12-11": "0"*64})
+              assert attest_ready() == 1
+              catalog({"2026-12-12": "0"*64})
+              assert attest_ready() == 1
+              catalog({"2026-12-12": sha256(manifest.read_bytes()).hexdigest()})
+              assert attest_ready() == 0
+              cat.write_text('{"schema":"master-v92-t1-approved-dates/1","approved":{},"approved":{}}')
+              assert attest_ready() == 1
+              manifest.unlink()
+              manifest.symlink_to("alternative.json")
+              catalog({"2026-12-12": sha256(b'alternative.json').hexdigest()})
+              assert attest_ready() == 1
           script = textwrap.dedent(run.split("      - name: Archive only the private PROVA report\n")[1]
                                    .split("        run: |\n", 1)[1])
           with TemporaryDirectory() as tmp:
@@ -208,6 +244,54 @@ jobs:
           (
             git init -q "$dir/archive" || exit 1
             git -C "$dir/archive" remote add origin "$private_origin" || exit 1
+            approved_input_ready() {
+              python3 - "$1" "$2" <<'PY'
+          import hashlib
+          import json
+          import re
+          import subprocess
+          import sys
+
+          repo, day = sys.argv[1:]
+          ref = "refs/remotes/origin/main"
+
+          def git(*args):
+              return subprocess.check_output(["git", "-C", repo, *args], stderr=subprocess.DEVNULL, timeout=2)
+
+          def regular_blob(path, limit):
+              entry = git("ls-tree", "-z", ref, "--", path)
+              if not re.fullmatch(rb"100(?:644|755) blob [0-9a-f]{40}\t" + re.escape(path.encode()) + rb"\x00", entry):
+                  raise ValueError
+              spec = f"{ref}:{path}"
+              if not 0 < int(git("cat-file", "-s", spec)) <= limit:
+                  raise ValueError
+              return git("cat-file", "blob", spec)
+
+          def unique(pairs):
+              result = {}
+              for key, value in pairs:
+                  if key in result:
+                      raise ValueError
+                  result[key] = value
+              return result
+
+          try:
+              if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", day):
+                  raise ValueError
+              catalog = json.loads(regular_blob("data/evidenze/t1/autorizzazioni.json", 8 * 1024 * 1024), object_pairs_hook=unique)
+              if not isinstance(catalog, dict) or set(catalog) != {"schema", "approved"}:
+                  raise ValueError
+              if catalog["schema"] != "master-v92-t1-approved-dates/1" or not isinstance(catalog["approved"], dict):
+                  raise ValueError
+              digest = catalog["approved"].get(day)
+              if not isinstance(digest, str) or not re.fullmatch(r"[0-9a-f]{64}", digest):
+                  raise ValueError
+              payload = regular_blob(f"data/evidenze/t1/manifest-{day}.json", 8 * 1024 * 1024)
+              sys.exit(0 if hashlib.sha256(payload).hexdigest() == digest else 1)
+          except (ValueError, OSError, subprocess.SubprocessError, RecursionError):
+              sys.exit(1)
+          PY
+            }
             # Reserve 15 seconds to start compute before the existing cutoff.
             day=$(TZ=Europe/Rome date +%F)
             for ((i=0; i<48; i++)); do
@@ -220,8 +304,7 @@ jobs:
                 timeout "${limit}s" git -C "$dir/archive" fetch -q origin refs/heads/main:refs/remotes/origin/main || exit 1
               fi
               if git -C "$dir/archive" cat-file -e "refs/remotes/origin/main:data/prova/t1-auto/$day.json" ||
-                 { git -C "$dir/archive" cat-file -e "refs/remotes/origin/main:data/evidenze/t1/autorizzazioni.json" &&
-                   git -C "$dir/archive" cat-file -e "refs/remotes/origin/main:data/evidenze/t1/manifest-$day.json"; }; then
+                 approved_input_ready "$dir/archive" "$day"; then
                 break
               fi
               hms=$(TZ=Europe/Rome date +%H%M%S)
