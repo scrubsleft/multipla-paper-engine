@@ -38,7 +38,7 @@ jobs:
         with:
           repository: scrubsleft/multipla-paper-data
           token: ${{ secrets.PAPER_DATA_TOKEN }}
-          ref: c46d7c616513cf0454fb66c6dc7a8b425c7eced5
+          ref: 12258a92858777e93be4f7b259ed2dc9178aa3b1
           path: motore
           persist-credentials: false
       - name: Prepare archive
