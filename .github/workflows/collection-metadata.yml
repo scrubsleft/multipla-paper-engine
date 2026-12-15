@@ -39,7 +39,7 @@ jobs:
           API = "https://api.github.com/repos/" + ROOT + "/actions/workflows/raccolta.yml/runs"
           QUERY = "?branch=main&event=schedule&per_page=5"
           CONFIG = "https://api.github.com/repos/" + ROOT + "/contents/" + PATH + "?ref=main"
-          COLLECTION_BLOB = "9f8f6b3747c20316c2ddb8c90e3dbf7dfa64dce1"
+          COLLECTION_BLOB = "82355519a4dfde28e17587cc0e011f9a75b9bc55"
           PROBES = {"40 9 * * *": (9, 40), "30 22 * * *": (22, 30)}
           FAIL = {"failure", "startup_failure", "timed_out", "action_required", "cancelled"}
 
