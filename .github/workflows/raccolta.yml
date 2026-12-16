@@ -27,6 +27,37 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      - name: Require actual collection window before private access
+        working-directory: .
+        env:
+          CHECK_MODE: ${{ github.event_name }}
+          CHECK_SCHEDULE: ${{ github.event.schedule }}
+        shell: bash
+        run: |
+          python3 -I - <<'PY'
+          from datetime import UTC, datetime
+          from zoneinfo import ZoneInfo
+          import os, sys
+
+          def decision(mode, schedule, now):
+              if mode == "workflow_dispatch":
+                  return "MANUAL_MODE_UNCHANGED"
+              if mode != "schedule":
+                  return "COLLECTION_TRIGGER_NOT_VERIFIABLE"
+              if schedule == "0 9 * * *":
+                  if now.astimezone(ZoneInfo("Europe/Rome")).hour < 9:
+                      return "ORDINARY_SCHEDULE_STARTED_EARLY"
+              elif schedule == "*/10 5-21 * * *":
+                  if now.astimezone(UTC).hour < 5:
+                      return "HEARTBEAT_SCHEDULE_STARTED_EARLY"
+              else:
+                  return "COLLECTION_TRIGGER_NOT_VERIFIABLE"
+              return "SCHEDULE_WINDOW_ADMITTED"
+
+          result = decision(os.environ.get("CHECK_MODE"), os.environ.get("CHECK_SCHEDULE"), datetime.now(UTC))
+          print(result)
+          sys.exit(0 if result in {"MANUAL_MODE_UNCHANGED", "SCHEDULE_WINDOW_ADMITTED"} else 1)
+          PY
       - name: Mask storage metadata
         working-directory: .
         shell: bash
@@ -114,6 +145,21 @@ jobs:
           assert "checkout -q -b main --track origin/main" in live
           assert "} >/dev/null 2>&1 || { echo \"ARCHIVE_UNAVAILABLE\"" in live
           assert live.index("Mask storage metadata") < live.index("uses: actions/checkout")
+          assert live.index("Require actual collection window") < live.index("Mask storage metadata")
+          from datetime import UTC, datetime
+          gate_script = live.split("      - name: Require actual collection window", 1)[1].split("      - name:", 1)[0]
+          gate_python = textwrap.dedent(gate_script.split("<<'PY'\n", 1)[1].rsplit("          PY", 1)[0])
+          ns = {}
+          exec(gate_python.split("result = decision(", 1)[0], ns)
+          decide = ns["decision"]
+          for month, morning in ((12, 8), (7, 7)):
+              assert decide("schedule", "0 9 * * *", datetime(2026, month, 16, morning-1, 59, tzinfo=UTC)) == "ORDINARY_SCHEDULE_STARTED_EARLY"
+              assert decide("schedule", "0 9 * * *", datetime(2026, month, 16, morning, 0, tzinfo=UTC)) == "SCHEDULE_WINDOW_ADMITTED"
+              assert decide("schedule", "0 9 * * *", datetime(2026, month, 16, morning+1, 0, tzinfo=UTC)) == "SCHEDULE_WINDOW_ADMITTED"
+          assert decide("schedule", "*/10 5-21 * * *", datetime(2026, 12, 16, 1, 56, tzinfo=UTC)) == "HEARTBEAT_SCHEDULE_STARTED_EARLY"
+          assert decide("schedule", "*/10 5-21 * * *", datetime(2026, 12, 16, 5, 0, tzinfo=UTC)) == "SCHEDULE_WINDOW_ADMITTED"
+          assert decide("workflow_dispatch", "", datetime(2026, 12, 16, 1, 56, tzinfo=UTC)) == "MANUAL_MODE_UNCHANGED"
+          assert decide("schedule", "unknown", datetime(2026, 12, 16, 8, 0, tzinfo=UTC)) == "COLLECTION_TRIGGER_NOT_VERIFIABLE"
           for shell in re.findall(r"(?m)^        run: \|\n((?: {10}[^\n]*\n)+)", live):
               subprocess.run(["bash", "-n"], input=textwrap.dedent(shell), text=True, check=True)
           print("PASS: live guard, pin, schedules, offline PR isolation, quiet main-only checkout")

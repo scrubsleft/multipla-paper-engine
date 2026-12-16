@@ -37,16 +37,16 @@ jobs:
           ROOT = "scrubsleft/multipla-paper-engine"
           PATH = ".github/workflows/raccolta.yml"
           API = "https://api.github.com/repos/" + ROOT + "/actions/workflows/raccolta.yml/runs"
-          QUERY = "?branch=main&event=schedule&per_page=5"
+          QUERY = "?branch=main&event=schedule&per_page=10"
           CONFIG = "https://api.github.com/repos/" + ROOT + "/contents/" + PATH + "?ref=main"
-          COLLECTION_BLOB = "1bec8319b0297f530e5cdb4ec5cea93aa8ad8a95"
+          COLLECTION_BLOB = "642136810af4c7db2fe00647f2cc52812c274b12"
           PROBES = {"40 9 * * *": (9, 40), "30 22 * * *": (22, 30)}
           FAIL = {"failure", "startup_failure", "timed_out", "action_required", "cancelled"}
 
           def evaluate(document, *, now=None, freshness=None):
               now = now or datetime.now(UTC)
               runs = document.get("workflow_runs")
-              if not isinstance(runs, list) or len(runs) > 5:
+              if not isinstance(runs, list) or len(runs) > 10:
                   return "METADATA_NOT_VERIFIABLE"
               if not runs:
                   return "NO_RECENT_SCHEDULED_WORKFLOW_METADATA" if freshness else "METADATA_NOT_VERIFIABLE"
@@ -70,8 +70,50 @@ jobs:
                   return "LATEST_SCHEDULED_WORKFLOW_PENDING"
               return "METADATA_NOT_VERIFIABLE"
 
+          def evaluate_morning(document, now):
+              # Heartbeats can succeed even when no ordinary collection ran.
+              # Evaluate only the explicit ordinary title on the actual Rome date,
+              # distinguishing a scheduler anomaly from a valid on-time process.
+              runs = document.get("workflow_runs")
+              if not isinstance(runs, list) or len(runs) > 10:
+                  return "METADATA_NOT_VERIFIABLE"
+              rome = ZoneInfo("Europe/Rome")
+              today = now.astimezone(rome).date()
+              nominal = now.astimezone(rome).replace(hour=9, minute=0, second=0, microsecond=0)
+              cutoff = nominal + timedelta(minutes=30)
+              valid, early, late = [], False, False
+              for item in runs:
+                  if (item.get("event"), item.get("head_branch"), item.get("path"),
+                          item.get("head_repository", {}).get("full_name")) != ("schedule", "main", PATH, ROOT):
+                      return "METADATA_NOT_VERIFIABLE"
+                  created = datetime.fromisoformat(item["created_at"])
+                  if not created.tzinfo or created > now:
+                      return "METADATA_NOT_VERIFIABLE"
+                  if item.get("display_title") != "Raccolta ordinaria" or created.astimezone(rome).date() != today:
+                      continue
+                  raw_started = item.get("run_started_at")
+                  started = datetime.fromisoformat(raw_started) if raw_started else created
+                  if not started.tzinfo or not created <= started <= now:
+                      return "METADATA_NOT_VERIFIABLE"
+                  if created < nominal or started < nominal:
+                      early = True
+                  elif created >= cutoff or started >= cutoff:
+                      late = True
+                  else:
+                      valid.append((started, item["id"], item))
+              if valid:
+                  _, _, item = max(valid, key=lambda row: (row[0], row[1]))
+                  # Delayed probe start does not make an otherwise valid receipt stale;
+                  # this is metadata only, not a CSV or T1 validation.
+                  return evaluate({"workflow_runs": [item]}, now=now)
+              if early:
+                  return "ORDINARY_SCHEDULE_STARTED_EARLY"
+              if late:
+                  return "ORDINARY_SCHEDULE_OUTSIDE_T1_WINDOW"
+              return "NO_RECENT_ORDINARY_COLLECTION_METADATA"
+
           def within_probe(schedule, now):
-              if schedule not in PROBES or not 5 <= now.hour <= 21:
+              if schedule not in PROBES:
                   return False
               local = now.astimezone(ZoneInfo("Europe/Rome"))
               hour, minute = PROBES[schedule]
@@ -132,6 +174,24 @@ jobs:
               assert evaluate(fixture, now=winter, freshness=timedelta(minutes=45)) == "LATEST_SCHEDULED_WORKFLOW_SUCCEEDED"
               assert evaluate(fixture, now=winter + timedelta(seconds=1), freshness=timedelta(minutes=45)) == "NO_RECENT_SCHEDULED_WORKFLOW_METADATA"
               assert evaluate({"workflow_runs":[]}, now=winter, freshness=timedelta(minutes=45)) == "NO_RECENT_SCHEDULED_WORKFLOW_METADATA"
+              morning = winter.replace(hour=8, minute=40)
+              def ordinary(created, started, status="completed", conclusion="success"):
+                  row = build(status, conclusion)["workflow_runs"][0]
+                  row.update(display_title="Raccolta ordinaria", created_at=created.isoformat(), run_started_at=started.isoformat())
+                  return row
+              heartbeat = dict(ordinary(morning-timedelta(minutes=2), morning-timedelta(minutes=2)),
+                               display_title="raccolta-quote", id=2)
+              premature = ordinary(morning.replace(hour=3, minute=29), morning.replace(hour=3, minute=29), conclusion="failure")
+              assert evaluate_morning({"workflow_runs":[heartbeat,premature]}, morning) == "ORDINARY_SCHEDULE_STARTED_EARLY"
+              assert evaluate_morning({"workflow_runs":[heartbeat]}, morning) == "NO_RECENT_ORDINARY_COLLECTION_METADATA"
+              ontime = ordinary(morning.replace(minute=0), morning.replace(minute=1))
+              assert evaluate_morning({"workflow_runs":[heartbeat,ontime]}, morning) == "LATEST_SCHEDULED_WORKFLOW_SUCCEEDED"
+              assert evaluate_morning({"workflow_runs":[ontime]}, morning+timedelta(minutes=30)) == "LATEST_SCHEDULED_WORKFLOW_SUCCEEDED"
+              assert evaluate_morning({"workflow_runs":[dict(ontime, status="completed", conclusion="failure")]}, morning) == "LATEST_SCHEDULED_WORKFLOW_FAILED"
+              assert evaluate_morning({"workflow_runs":[dict(ontime, status="in_progress", conclusion=None)]}, morning) == "LATEST_SCHEDULED_WORKFLOW_PENDING"
+              assert evaluate_morning({"workflow_runs":[ordinary(morning.replace(minute=30), morning.replace(minute=31))]}, morning) == "ORDINARY_SCHEDULE_OUTSIDE_T1_WINDOW"
+              assert evaluate_morning({"workflow_runs":[dict(ontime, head_repository={"full_name":"untrusted/fork"})]}, morning) == "METADATA_NOT_VERIFIABLE"
+              assert within_probe("30 22 * * *", winter + timedelta(minutes=30))
 
               def check_transport(first, expected, *, retry):
                   requests, wait, diagnostics = [], [], []
@@ -177,7 +237,9 @@ jobs:
                       # The startup timestamp is used for policy; current timestamp
                       # bounds the read API snapshot after the request returns.
                       runs = read_public_json(API + QUERY)
-                      value = evaluate(runs, now=datetime.now(UTC), freshness=timedelta(minutes=45))
+                      observed_at = datetime.now(UTC)
+                      value = (evaluate_morning(runs, observed_at) if os.environ.get("CHECK_SCHEDULE") == "40 9 * * *"
+                               else evaluate(runs, now=observed_at, freshness=timedelta(minutes=45)))
               else:
                   value = evaluate(read_public_json(API + QUERY))
           except (OSError, ValueError, TypeError, KeyError, AttributeError):
@@ -190,7 +252,8 @@ jobs:
                   value = "RECENT_" + value[len("LATEST_"):]
           print(value)
           errors = {"LATEST_SCHEDULED_WORKFLOW_FAILED", "NO_RECENT_SCHEDULED_WORKFLOW_METADATA",
-                    "METADATA_NOT_VERIFIABLE", "COLLECTION_WINDOW_NOT_VERIFIABLE", "PROBE_WINDOW_NOT_VERIFIABLE"}
+                    "METADATA_NOT_VERIFIABLE", "COLLECTION_WINDOW_NOT_VERIFIABLE", "PROBE_WINDOW_NOT_VERIFIABLE",
+                    "NO_RECENT_ORDINARY_COLLECTION_METADATA", "ORDINARY_SCHEDULE_STARTED_EARLY", "ORDINARY_SCHEDULE_OUTSIDE_T1_WINDOW"}
           sys.exit(1 if value in errors else 0)
           PY
 
