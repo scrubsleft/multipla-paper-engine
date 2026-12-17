@@ -1,5 +1,5 @@
-name: LIVE TEST V1 - PAPER_ONLY
-run-name: LIVE TEST V1 - manual capture
+name: LIVE TEST V1.1 - PAPER_ONLY
+run-name: LIVE TEST V1.1 - manual audit or capture
 on:
   workflow_dispatch:
     inputs:
@@ -11,16 +11,16 @@ on:
         description: "Configured API slot (no automatic fallback)"
         required: true
         type: choice
-        default: "2"
+        default: "1"
         options: ["1", "2", "3", "4", "5"]
-      max_events:
-        description: "Number of fixtures to capture odds for (0 = discovery only)"
+      mode:
+        description: "audit = account permissions only; capture = audit plus one explicit fixture"
         required: true
         type: choice
-        default: "0"
-        options: ["0", "1", "2"]
-      fixture_ids:
-        description: "Optional comma-separated OddsPapi fixture IDs, at most two"
+        default: "audit"
+        options: ["audit", "capture"]
+      fixture_id:
+        description: "One OddsPapi fixture ID (required for capture, empty for audit)"
         required: false
         type: string
 permissions:
@@ -44,7 +44,7 @@ jobs:
         with:
           repository: scrubsleft/multipla-paper-data
           token: ${{ secrets.PAPER_DATA_TOKEN }}
-          ref: 516c8afbfdee56281123f7322a245a622ea205f2
+          ref: 5996b122c3337c9e72e9e555c930097382dc619d
           path: motore
           persist-credentials: false
       - uses: actions/setup-python@v6
@@ -54,7 +54,7 @@ jobs:
         working-directory: motore
         shell: bash
         run: |
-          python -m unittest discover -s tests -p test_live_capture_v1.py >/dev/null 2>&1 || { echo "OFFLINE_TEST_FAILED"; exit 1; }
+          python -m unittest discover -s tests -p 'test_live_capture_v*.py' >/dev/null 2>&1 || { echo "OFFLINE_TEST_FAILED"; exit 1; }
           echo "OFFLINE_TEST_PASSED"
       - name: Prepare private archive
         env:
@@ -83,8 +83,8 @@ jobs:
           RACCOLTA_CONFIG: ${{ secrets.RACCOLTA_CONFIG }}
           LIVE_CONFIRM: ${{ inputs.confirm }}
           LIVE_SLOT: ${{ inputs.slot }}
-          LIVE_MAX_EVENTS: ${{ inputs.max_events }}
-          LIVE_FIXTURE_IDS: ${{ inputs.fixture_ids }}
+          LIVE_MODE: ${{ inputs.mode }}
+          LIVE_FIXTURE_ID: ${{ inputs.fixture_id }}
         shell: bash
         run: |
           set -euo pipefail
@@ -99,17 +99,17 @@ jobs:
           git config user.name raccolta-bot
           git config user.email raccolta-bot@users.noreply.github.com
           status=0
-          python "$GITHUB_WORKSPACE/motore/live_capture_v1.py" >/dev/null 2>&1 || status=$?
+          python "$GITHUB_WORKSPACE/motore/live_capture_v11.py" >/dev/null 2>&1 || status=$?
           unset RACCOLTA_CONFIG
           if ! git diff --quiet HEAD -- data/uso.csv data/prenotazioni; then
             echo "LEDGER_LOCAL_CHANGE_REFUSED"; exit 1
           fi
           {
-            for path in data/live/v1 data/provenienza data/risposte; do
+            for path in data/live/v1_1 data/provenienza data/risposte; do
               if [[ -d "$path" ]]; then git add -- "$path"; fi
             done
             if ! git diff --cached --quiet; then
-              git commit --quiet -m "LIVE TEST V1 capture $GITHUB_RUN_ID" &&
+              git commit --quiet -m "LIVE TEST V1.1 audit or capture $GITHUB_RUN_ID" &&
               git pull --quiet --rebase &&
               git push --quiet
             fi
@@ -117,4 +117,4 @@ jobs:
           if [[ "$status" != 0 ]]; then
             echo "LIVE_CAPTURE_INCOMPLETE_OR_BLOCKED"; exit "$status"
           fi
-          echo "LIVE_CAPTURE_ARCHIVED_NOT_VALIDATED"
+          echo "LIVE_V11_REPORT_ARCHIVED_CHECK_PRIVATE_SUMMARY"
