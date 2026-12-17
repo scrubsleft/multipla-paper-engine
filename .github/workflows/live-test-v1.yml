@@ -29,7 +29,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: raccolta
+  group: ${{ github.event_name == 'pull_request' && 'live-v11-config-check' || 'raccolta' }}
   cancel-in-progress: false
 jobs:
   capture:
@@ -143,7 +143,7 @@ jobs:
           assert "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == 1" in live
           assert "if: github.event_name == 'pull_request'" in offline
           assert ("$"+"{{ secrets.") not in offline
-          assert "group: raccolta" in live
+          assert "\x27live-v11-config-check\x27 || \x27raccolta\x27" in live
           assert "workflow_dispatch:" in live and "schedule:" not in live
           assert 'default: "audit"' in live
           assert re.search(r"ref: [a-f0-9]{40}\n\s+path: motore",live)
