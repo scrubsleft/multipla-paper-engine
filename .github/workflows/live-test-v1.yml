@@ -44,7 +44,7 @@ jobs:
         with:
           repository: scrubsleft/multipla-paper-data
           token: ${{ secrets.PAPER_DATA_TOKEN }}
-          ref: fb97c999c72e284dedafebaa65ed44dbefeaf8b5
+          ref: 516c8afbfdee56281123f7322a245a622ea205f2
           path: motore
           persist-credentials: false
       - uses: actions/setup-python@v6
