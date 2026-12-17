@@ -1,0 +1,120 @@
+name: LIVE TEST V1 - PAPER_ONLY
+run-name: LIVE TEST V1 - manual capture
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type PAPER_ONLY to authorize a bounded API capture"
+        required: true
+        type: string
+      slot:
+        description: "Configured API slot (no automatic fallback)"
+        required: true
+        type: choice
+        default: "2"
+        options: ["1", "2", "3", "4", "5"]
+      max_events:
+        description: "Number of fixtures to capture odds for (0 = discovery only)"
+        required: true
+        type: choice
+        default: "0"
+        options: ["0", "1", "2"]
+      fixture_ids:
+        description: "Optional comma-separated OddsPapi fixture IDs, at most two"
+        required: false
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: raccolta
+  cancel-in-progress: false
+jobs:
+  capture:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == 1 && inputs.confirm == 'PAPER_ONLY'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Mask storage metadata
+        shell: bash
+        run: |
+          printf -v storage '%s-%s-%s' multipla paper data
+          echo "::add-mask::${GITHUB_REPOSITORY_OWNER}/$storage"
+          echo "::add-mask::$storage"
+      - uses: actions/checkout@v6
+        with:
+          repository: scrubsleft/multipla-paper-data
+          token: ${{ secrets.PAPER_DATA_TOKEN }}
+          ref: fb97c999c72e284dedafebaa65ed44dbefeaf8b5
+          path: motore
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Offline tests (no API keys)
+        working-directory: motore
+        shell: bash
+        run: |
+          python -m unittest discover -s tests -p test_live_capture_v1.py >/dev/null 2>&1 || { echo "OFFLINE_TEST_FAILED"; exit 1; }
+          echo "OFFLINE_TEST_PASSED"
+      - name: Prepare private archive
+        env:
+          ARCHIVE_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          auth=$(printf 'x-access-token:%s' "$ARCHIVE_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          export GIT_TERMINAL_PROMPT=0
+          {
+            git init -q archivio &&
+            git -C archivio remote add origin "https://github.com/${GITHUB_REPOSITORY_OWNER}/multipla-paper-data.git" &&
+            git -C archivio config remote.origin.fetch '+refs/heads/main:refs/remotes/origin/main' &&
+            git -C archivio config remote.origin.tagOpt --no-tags &&
+            git -C archivio fetch -q --no-tags origin &&
+            git -C archivio checkout -q -b main --track origin/main
+          } >/dev/null 2>&1 || { echo "ARCHIVE_UNAVAILABLE"; exit 1; }
+      - name: Bounded capture and private publication
+        working-directory: archivio
+        env:
+          ARCHIVE_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
+          RACCOLTA_CONFIG: ${{ secrets.RACCOLTA_CONFIG }}
+          LIVE_CONFIRM: ${{ inputs.confirm }}
+          LIVE_SLOT: ${{ inputs.slot }}
+          LIVE_MAX_EVENTS: ${{ inputs.max_events }}
+          LIVE_FIXTURE_IDS: ${{ inputs.fixture_ids }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          auth=$(printf 'x-access-token:%s' "$ARCHIVE_TOKEN" | base64 -w0)
+          echo "::add-mask::$auth"
+          unset ARCHIVE_TOKEN
+          export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=http.https://github.com/.extraheader
+          export GIT_CONFIG_VALUE_0="AUTHORIZATION: basic $auth"
+          export GIT_TERMINAL_PROMPT=0
+          unset auth
+          git config user.name raccolta-bot
+          git config user.email raccolta-bot@users.noreply.github.com
+          status=0
+          python "$GITHUB_WORKSPACE/motore/live_capture_v1.py" >/dev/null 2>&1 || status=$?
+          unset RACCOLTA_CONFIG
+          if ! git diff --quiet HEAD -- data/uso.csv data/prenotazioni; then
+            echo "LEDGER_LOCAL_CHANGE_REFUSED"; exit 1
+          fi
+          {
+            for path in data/live/v1 data/provenienza data/risposte; do
+              if [[ -d "$path" ]]; then git add -- "$path"; fi
+            done
+            if ! git diff --cached --quiet; then
+              git commit --quiet -m "LIVE TEST V1 capture $GITHUB_RUN_ID" &&
+              git pull --quiet --rebase &&
+              git push --quiet
+            fi
+          } >/dev/null 2>&1 || { echo "PRIVATE_PUBLICATION_FAILED"; exit 1; }
+          if [[ "$status" != 0 ]]; then
+            echo "LIVE_CAPTURE_INCOMPLETE_OR_BLOCKED"; exit "$status"
+          fi
+          echo "LIVE_CAPTURE_ARCHIVED_NOT_VALIDATED"
