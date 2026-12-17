@@ -1,5 +1,5 @@
-name: LIVE TEST V1.1 - PAPER_ONLY
-run-name: LIVE TEST V1.1 - manual audit or capture
+name: LIVE TEST V1.2 - PAPER_ONLY
+run-name: LIVE TEST V1.2 - manual audit or capture
 on:
   pull_request:
     branches: [main]
@@ -29,7 +29,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: ${{ github.event_name == 'pull_request' && 'live-v11-config-check' || 'raccolta' }}
+  group: ${{ github.event_name == 'pull_request' && 'live-v12-config-check' || 'raccolta' }}
   cancel-in-progress: false
 jobs:
   capture:
@@ -47,7 +47,7 @@ jobs:
         with:
           repository: scrubsleft/multipla-paper-data
           token: ${{ secrets.PAPER_DATA_TOKEN }}
-          ref: bddb805f536e86181ec1012f4ddf0684974057de
+          ref: 477f652a857f97bb6fc2f0bd005d2a790faea755
           path: motore
           persist-credentials: false
       - uses: actions/setup-python@v6
@@ -102,17 +102,17 @@ jobs:
           git config user.name raccolta-bot
           git config user.email raccolta-bot@users.noreply.github.com
           status=0
-          python "$GITHUB_WORKSPACE/motore/live_capture_v11.py" >/dev/null 2>&1 || status=$?
+          python "$GITHUB_WORKSPACE/motore/live_capture_v12.py" >/dev/null 2>&1 || status=$?
           unset RACCOLTA_CONFIG
           if ! git diff --quiet HEAD -- data/uso.csv data/prenotazioni; then
             echo "LEDGER_LOCAL_CHANGE_REFUSED"; exit 1
           fi
           {
-            for path in data/live/v1_1 data/provenienza data/risposte; do
+            for path in data/live/v1_2 data/provenienza data/risposte; do
               if [[ -d "$path" ]]; then git add -- "$path"; fi
             done
             if ! git diff --cached --quiet; then
-              git commit --quiet -m "LIVE TEST V1.1 audit or capture $GITHUB_RUN_ID" &&
+              git commit --quiet -m "LIVE TEST V1.2 audit or capture $GITHUB_RUN_ID" &&
               git pull --quiet --rebase &&
               git push --quiet
             fi
@@ -120,7 +120,7 @@ jobs:
           if [[ "$status" != 0 ]]; then
             echo "LIVE_CAPTURE_INCOMPLETE_OR_BLOCKED"; exit "$status"
           fi
-          echo "LIVE_V11_REPORT_ARCHIVED_CHECK_PRIVATE_SUMMARY"
+          echo "LIVE_V12_REPORT_ARCHIVED_CHECK_PRIVATE_SUMMARY"
 
   validate-offline:
     if: github.event_name == 'pull_request'
@@ -143,12 +143,12 @@ jobs:
           assert "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == 1" in live
           assert "if: github.event_name == 'pull_request'" in offline
           assert ("$"+"{{ secrets.") not in offline
-          assert "\x27live-v11-config-check\x27 || \x27raccolta\x27" in live
+          assert "\x27live-v12-config-check\x27 || \x27raccolta\x27" in live
           assert "workflow_dispatch:" in live and "schedule:" not in live
           assert 'default: "audit"' in live
           assert re.search(r"ref: [a-f0-9]{40}\n\s+path: motore",live)
-          assert "python \"$GITHUB_WORKSPACE/motore/live_capture_v11.py\"" in live
-          assert "data/live/v1_1 data/provenienza data/risposte" in live
+          assert "python \"$GITHUB_WORKSPACE/motore/live_capture_v12.py\"" in live
+          assert "data/live/v1_2 data/provenienza data/risposte" in live
           assert "git diff --quiet HEAD -- data/uso.csv data/prenotazioni" in live
           for script in re.findall(r"(?m)^        run: \|\n((?: {10}[^\n]*\n)+)",live):
               subprocess.run(["bash","-n"],input=textwrap.dedent(script),text=True,check=True)
