@@ -1,6 +1,9 @@
 name: LIVE TEST V1.1 - PAPER_ONLY
 run-name: LIVE TEST V1.1 - manual audit or capture
 on:
+  pull_request:
+    branches: [main]
+    paths: ['.github/workflows/live-test-v1.yml']
   workflow_dispatch:
     inputs:
       confirm:
@@ -44,7 +47,7 @@ jobs:
         with:
           repository: scrubsleft/multipla-paper-data
           token: ${{ secrets.PAPER_DATA_TOKEN }}
-          ref: 5996b122c3337c9e72e9e555c930097382dc619d
+          ref: bddb805f536e86181ec1012f4ddf0684974057de
           path: motore
           persist-credentials: false
       - uses: actions/setup-python@v6
@@ -118,3 +121,36 @@ jobs:
             echo "LIVE_CAPTURE_INCOMPLETE_OR_BLOCKED"; exit "$status"
           fi
           echo "LIVE_V11_REPORT_ARCHIVED_CHECK_PRIVATE_SUMMARY"
+
+  validate-offline:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Validate workflow isolation and shell syntax (no provider secrets)
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import re, subprocess, textwrap
+          w=Path(".github/workflows/live-test-v1.yml").read_text()
+          live,offline=w.split("  validate-offline:\n",1)
+          assert "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.run_attempt == 1" in live
+          assert "if: github.event_name == 'pull_request'" in offline
+          assert ("$"+"{{ secrets.") not in offline
+          assert "group: raccolta" in live
+          assert "workflow_dispatch:" in live and "schedule:" not in live
+          assert 'default: "audit"' in live
+          assert re.search(r"ref: [a-f0-9]{40}\n\s+path: motore",live)
+          assert "python \"$GITHUB_WORKSPACE/motore/live_capture_v11.py\"" in live
+          assert "data/live/v1_1 data/provenienza data/risposte" in live
+          assert "git diff --quiet HEAD -- data/uso.csv data/prenotazioni" in live
+          for script in re.findall(r"(?m)^        run: \|\n((?: {10}[^\n]*\n)+)",live):
+              subprocess.run(["bash","-n"],input=textwrap.dedent(script),text=True,check=True)
+          print("PASS: manual capture isolation, no secrets in PR validation, private path, ledger guard, shell syntax")
+          PY
