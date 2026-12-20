@@ -1,0 +1,42 @@
+name: LIVE Match Snapshot V1.2 - PAPER_ONLY
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type PAPER_ONLY to authorize up to three API requests"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: live-api-football-snapshot
+  cancel-in-progress: false
+jobs:
+  snapshot:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'PAPER_ONLY'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: scrubsleft/multipla-paper-data
+          ref: e379c8fc0e94a86a53899eb04aa88417ade38d4a
+          token: ${{ secrets.PAPER_DATA_TOKEN }}
+          persist-credentials: false
+          path: motore
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Fetch up to two matches and statistics (max three API calls)
+        env:
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+          LIVE_API_CONFIRM: ${{ inputs.confirm }}
+        run: |
+          set -euo pipefail
+          python motore/live_match_snapshot_v12.py
+      - name: Upload diagnostic snapshot (short retention)
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-match-snapshot
+          path: data/live/api_football/snapshots/*.json
+          retention-days: 1
