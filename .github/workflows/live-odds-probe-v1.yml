@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Type PAPER_ONLY to authorize one live odds API request"
+        description: "Type PAPER_ONLY to authorize up to two diagnostic API requests"
         required: true
         type: string
 permissions:
@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: scrubsleft/multipla-paper-data
-          ref: 5675969c834b7532791dc97e5cc65a94613c97b4
+          ref: dd26aa139669455ef53d053a50fd27a8873dc580
           token: ${{ secrets.PAPER_DATA_TOKEN }}
           persist-credentials: false
           path: motore
@@ -29,7 +29,7 @@ jobs:
           python-version: '3.12'
       - name: Syntax check (no API calls)
         run: python -m py_compile motore/live_odds_probe_v1.py
-      - name: One API call for live odds capability
+      - name: Check active fixtures and matching live odds
         env:
           API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
           LIVE_API_CONFIRM: ${{ inputs.confirm }}
