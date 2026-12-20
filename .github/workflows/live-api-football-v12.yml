@@ -1,0 +1,50 @@
+name: LIVE API-Football V1.2 diagnostic - PAPER_ONLY
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type PAPER_ONLY"
+        required: true
+        type: string
+      mode:
+        description: "status uses one call; fixtures uses one call"
+        required: true
+        type: choice
+        default: status
+        options: [status, fixtures]
+permissions:
+  contents: read
+concurrency:
+  group: live-api-football-diagnostic
+  cancel-in-progress: false
+jobs:
+  diagnostic:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'PAPER_ONLY'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout pinned private implementation
+        uses: actions/checkout@v6
+        with:
+          repository: scrubsleft/multipla-paper-data
+          ref: 97ecea392c083b1d229274bf4bbb2351ca43afe2
+          token: ${{ secrets.PAPER_DATA_TOKEN }}
+          persist-credentials: false
+          path: motore
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Bounded API diagnostic (one call; no raw output)
+        env:
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+          LIVE_API_CONFIRM: ${{ inputs.confirm }}
+          LIVE_API_MODE: ${{ inputs.mode }}
+        run: |
+          set -euo pipefail
+          python motore/live_api_football_v12.py
+      - name: Private diagnostic retained as temporary job artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-football-diagnostic
+          path: data/live/api_football/diagnostics/*.json
+          retention-days: 1
