@@ -1,0 +1,43 @@
+name: LIVE Odds Probe V1 - PAPER_ONLY
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type PAPER_ONLY to authorize one live odds API request"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: live-api-football-snapshot
+  cancel-in-progress: false
+jobs:
+  probe:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'PAPER_ONLY'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: scrubsleft/multipla-paper-data
+          ref: 5675969c834b7532791dc97e5cc65a94613c97b4
+          token: ${{ secrets.PAPER_DATA_TOKEN }}
+          persist-credentials: false
+          path: motore
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Syntax check (no API calls)
+        run: python -m py_compile motore/live_odds_probe_v1.py
+      - name: One API call for live odds capability
+        env:
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+          LIVE_API_CONFIRM: ${{ inputs.confirm }}
+        run: python motore/live_odds_probe_v1.py
+      - name: Upload temporary non-sensitive market summary
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-odds-probe
+          path: data/live/api_football/odds_probe/*.json
+          retention-days: 1
