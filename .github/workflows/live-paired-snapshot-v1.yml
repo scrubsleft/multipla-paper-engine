@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v6
         with:
           repository: scrubsleft/multipla-paper-data
-          ref: 92a42382f14142bc2ce9cf3098f2018982d22a6a
+          ref: 940dd64df7aa5e724921919001fa15071828b945
           token: ${{ secrets.PAPER_DATA_TOKEN }}
           persist-credentials: false
           path: motore
