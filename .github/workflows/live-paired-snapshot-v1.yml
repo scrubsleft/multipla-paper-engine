@@ -1,0 +1,42 @@
+name: LIVE Paired Snapshot V1 - PAPER_ONLY
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type PAPER_ONLY (up to 6 API calls, two samples 90 seconds apart)"
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: live-api-football-snapshot
+  cancel-in-progress: false
+jobs:
+  paired:
+    if: github.ref == 'refs/heads/main' && inputs.confirm == 'PAPER_ONLY'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          repository: scrubsleft/multipla-paper-data
+          ref: 92a42382f14142bc2ce9cf3098f2018982d22a6a
+          token: ${{ secrets.PAPER_DATA_TOKEN }}
+          persist-credentials: false
+          path: motore
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - name: Validate syntax before any API requests
+        run: python -m py_compile motore/live_paired_snapshot_v1.py
+      - name: Two bounded snapshots, no bets
+        env:
+          API_FOOTBALL_KEY: ${{ secrets.API_FOOTBALL_KEY }}
+          LIVE_API_CONFIRM: ${{ inputs.confirm }}
+        run: python motore/live_paired_snapshot_v1.py
+      - name: Upload temporary paired comparison
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-paired-snapshot
+          path: data/live/api_football/paired/*.json
+          retention-days: 1
