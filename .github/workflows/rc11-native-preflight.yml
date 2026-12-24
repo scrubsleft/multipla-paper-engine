@@ -1,0 +1,121 @@
+name: FAST RC1.1 - Native offline preflight (PAPER_ONLY)
+run-name: FAST RC1.1 - manual native offline preflight
+"on":
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type PAPER_ONLY to authorize one native offline preflight"
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: fast-rc11-native-offline-preflight
+  cancel-in-progress: false
+jobs:
+  native:
+    if: >-
+      github.repository == 'scrubsleft/multipla-paper-engine' &&
+      github.event.repository.private == false &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.run_attempt == 1 && inputs.confirm == 'PAPER_ONLY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      PAPER_CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - name: Verify and retrieve private test orchestrator
+        id: bootstrap
+        timeout-minutes: 1
+        shell: bash
+        env:
+          PAPER_DATA_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I - <<'PY'
+          import base64, hashlib, http.client, json, os, pathlib, re, ssl
+
+          ROOT = '/repos/scrubsleft/multipla-paper-data'
+          PIN = 'c008b8b6a332d5eb0623ce2dcf66389925c805c4'
+          PATH = 'integrations/moviodds-fast/consolidated-v3.2-rc1/native-actions-runner.py'
+          BLOB = 'f2b9b729879931fcf5e8ab6fb8a7276e463b23be'
+          SHA256 = '65c7c236ca580ece029487441282d200b2917d8f20c7c468a42017dbcccb46cf'
+          SIZE = 16156
+
+          def require(ok):
+              if not ok:
+                  raise ValueError('PRECHECK')
+
+          def get(path, key):
+              c = http.client.HTTPSConnection('api.github.com', timeout=8, context=ssl.create_default_context())
+              try:
+                  c.request('GET', path, headers={'Authorization': 'Bearer '+key, 'Accept': 'application/vnd.github+json', 'User-Agent': 'rc11-native-bootstrap', 'X-GitHub-Api-Version': '2022-11-28'})
+                  r = c.getresponse()
+                  require(r.status == 200)
+                  raw = r.read(65537)
+                  require(len(raw) <= 65536)
+                  return json.loads(raw)
+              finally:
+                  c.close()
+
+          try:
+              e = os.environ
+              require(e.get('GITHUB_REPOSITORY') == 'scrubsleft/multipla-paper-engine' and e.get('GITHUB_EVENT_NAME') == 'workflow_dispatch' and e.get('GITHUB_REF') == 'refs/heads/main' and e.get('GITHUB_RUN_ATTEMPT') == '1')
+              require(e.get('GITHUB_ACTOR') == e.get('GITHUB_TRIGGERING_ACTOR') == 'scrubsleft' and e.get('PAPER_CONFIRM') == 'PAPER_ONLY')
+              require(e.get('RUNNER_OS') == 'Linux' and e.get('RUNNER_ARCH') == 'X64' and re.fullmatch(r'[1-9][0-9]{0,20}', e.get('GITHUB_RUN_ID', '')))
+              key = e['PAPER_DATA_TOKEN']
+              require(key and '\r' not in key and '\n' not in key)
+              meta = get(ROOT, key)
+              require(meta.get('full_name') == ROOT.removeprefix('/repos/') and meta.get('private') is True and meta.get('visibility') == 'private' and meta.get('permissions', {}).get('push') is True)
+              obj = get(ROOT+'/contents/'+PATH+'?ref='+PIN, key)
+              require(obj.get('type') == 'file' and obj.get('encoding') == 'base64' and obj.get('size') == SIZE and obj.get('sha') == BLOB)
+              raw = base64.b64decode(''.join(obj['content'].split()), validate=True)
+              require(len(raw) == SIZE and hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest() == BLOB and hashlib.sha256(raw).hexdigest() == SHA256)
+              work = pathlib.Path(e['RUNNER_TEMP']) / ('rc11-native-'+e['GITHUB_RUN_ID'])
+              work.mkdir(mode=0o700, exist_ok=False)
+              (work/'runner.py').write_bytes(raw)
+              print('RC11_NATIVE: BOOTSTRAP_OK')
+          except BaseException:
+              print('RC11_NATIVE: BOOTSTRAP_BLOCKED')
+              raise SystemExit(1)
+          PY
+      - name: Stage and verify pinned private inputs
+        id: stage
+        timeout-minutes: 3
+        shell: bash
+        env:
+          PAPER_DATA_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I "$RUNNER_TEMP/rc11-native-$GITHUB_RUN_ID/runner.py" stage
+      - name: Run native suites without network or credentials
+        id: tests
+        timeout-minutes: 6
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I "$RUNNER_TEMP/rc11-native-$GITHUB_RUN_ID/runner.py" test
+      - name: Store and read back private evidence only
+        id: archive
+        if: ${{ always() && steps.bootstrap.outcome == 'success' }}
+        timeout-minutes: 1
+        shell: bash
+        env:
+          PAPER_DATA_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I "$RUNNER_TEMP/rc11-native-$GITHUB_RUN_ID/runner.py" archive
+      - name: Remove temporary private inputs and reports
+        if: ${{ always() && steps.bootstrap.outcome == 'success' }}
+        timeout-minutes: 1
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]{0,20}$ ]]
+          rm -rf -- "$RUNNER_TEMP/rc11-native-$GITHUB_RUN_ID"
