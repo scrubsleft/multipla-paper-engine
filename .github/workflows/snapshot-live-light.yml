@@ -1,0 +1,107 @@
+# Authorized one-day PAPER_ONLY pilot: 25 December 2026 Europe/Rome.
+# Exact date/year gate in the loader and private client; no recurring provider collection.
+name: SNAPSHOT LIVE LIGHT - dated pilot
+"on":
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type PAPER_ONLY"
+        required: true
+        type: string
+      stage:
+        description: "Initialize before 06:00, capture in slot, finalize after 23:00"
+        required: true
+        type: choice
+        options: [initialize, capture, finalize]
+  schedule:
+    - cron: '3,13,23,33,43,53 6-22 25 12 *'
+      timezone: Europe/Rome
+    - cron: '15 23 25 12 *'
+      timezone: Europe/Rome
+permissions: {}
+concurrency:
+  group: snapshot-light-dated-pilot
+  cancel-in-progress: false
+jobs:
+  pilot:
+    if: >-
+      github.repository == 'scrubsleft/multipla-paper-engine' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.run_attempt == 1 &&
+      (github.event_name == 'schedule' ||
+       (github.event_name == 'workflow_dispatch' && inputs.confirm == 'PAPER_ONLY'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Gate, verify pinned private code, run without public data
+        shell: bash
+        env:
+          PAPER_DATA_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
+          MOVIODDS_API_KEY: ${{ secrets.MOVIODDS_API_KEY }}
+          EVENT_MODE: ${{ github.event_name }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
+          MANUAL_STAGE: ${{ inputs.stage }}
+          MANUAL_CONFIRM: ${{ inputs.confirm }}
+          PRIVATE_SOURCE_COMMIT: 'a026862546f5ac1fc6ca01af57843ce40fa37898'
+          PILOT_SHA256: '007cf233611d7f99decf6ec10833350bcaab5bab0e8693fd378c0655920ef000'
+          POLICY_SHA256: '1428657b39d753c094c8ea04707316913c9b27cb6d3a9a5217c6b5a70103a1ab'
+          APPROVED_DAY: '2026-12-25'
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 -I - <<'PY'
+          import base64, datetime as dt, hashlib, http.client, json, os, pathlib, re, ssl, subprocess, sys, tempfile
+          from zoneinfo import ZoneInfo
+          def need(ok):
+              if not ok: raise RuntimeError('GATE_REJECTED')
+          def main():
+              e=os.environ; day=dt.date.fromisoformat(e['APPROVED_DAY'])
+              local=dt.datetime.now(ZoneInfo('Europe/Rome'))
+              need(e.get('GITHUB_ACTIONS')=='true' and e.get('GITHUB_REPOSITORY')=='scrubsleft/multipla-paper-engine' and e.get('GITHUB_ACTOR')=='scrubsleft' and e.get('GITHUB_REF')=='refs/heads/main' and e.get('GITHUB_RUN_ATTEMPT')=='1')
+              if e.get('EVENT_MODE')=='schedule':
+                  need(local.date()==day)
+                  capture=f'3,13,23,33,43,53 6-22 {day.day} {day.month} *'
+                  close=f'15 23 {day.day} {day.month} *'
+                  need(e.get('EVENT_SCHEDULE') in (capture,close))
+                  stage='capture' if e['EVENT_SCHEDULE']==capture else 'finalize'
+              else:
+                  need(e.get('EVENT_MODE')=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY')
+                  stage=e['MANUAL_STAGE']
+              if stage=='initialize':need(local.date()<day or (local.date()==day and local.hour<6))
+              elif stage=='capture':need(local.date()==day and 6<=local.hour<23 and local.minute%10 in (3,4,5))
+              elif stage=='finalize':need(local.date()>day or (local.date()==day and local.hour>=23))
+              else:need(False)
+              pin=e['PRIVATE_SOURCE_COMMIT']; need(re.fullmatch(r'[a-f0-9]{40}',pin))
+              token=e['PAPER_DATA_TOKEN'];need(bool(token))
+              root='/repos/scrubsleft/multipla-paper-data'
+              def get(path):
+                  c=http.client.HTTPSConnection('api.github.com',timeout=6,context=ssl.create_default_context())
+                  try:
+                      c.request('GET',root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'snapshot-light-loader'})
+                      r=c.getresponse();raw=r.read(1024*1024+1);need(r.status==200 and len(raw)<=1024*1024)
+                      return json.loads(raw)
+                  finally:c.close()
+              repo=get('');need(repo.get('full_name')=='scrubsleft/multipla-paper-data' and repo.get('private') is True and repo.get('default_branch')=='main')
+              with tempfile.TemporaryDirectory() as d:
+                  for filename,expected in [('pilot.py',e['PILOT_SHA256']),('policy.json',e['POLICY_SHA256'])]:
+                      need(re.fullmatch(r'[a-f0-9]{64}',expected))
+                      source_name=filename if filename=='pilot.py' else 'policy-'+day.isoformat()+'.json'
+                      f=get('/contents/integrations/snapshot-live-light/v1.0/'+source_name+'?ref='+pin)
+                      need(f.get('encoding')=='base64' and f.get('type')=='file')
+                      raw=base64.b64decode(f['content']);need(hashlib.sha256(raw).hexdigest()==expected)
+                      need(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==f['sha'])
+                      pathlib.Path(d,filename).write_bytes(raw)
+                  policy=json.loads(pathlib.Path(d,'policy.json').read_bytes())
+                  need(policy.get('enabled') is True and policy.get('day')==day.isoformat() and policy.get('mode')=='PAPER_ONLY')
+                  env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY'}
+                  if stage!='capture':env.pop('MOVIODDS_API_KEY',None)
+                  result=subprocess.run([sys.executable,'-I','-B',str(pathlib.Path(d,'pilot.py'))],env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=240)
+                  status=result.stdout.decode('ascii',errors='ignore').strip()
+                  need(re.fullmatch(r'[A-Z0-9_]{1,80}',status) and not any(s and s in status for s in (token,e.get('MOVIODDS_API_KEY'))))
+                  print(status);return result.returncode
+          try:sys.exit(main())
+          except Exception:print('SNAPSHOT_LIGHT_GATE_OR_EXECUTION_FAILED');sys.exit(1)
+          PY
