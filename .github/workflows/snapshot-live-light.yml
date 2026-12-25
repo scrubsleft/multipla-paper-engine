@@ -45,8 +45,8 @@ jobs:
           EVENT_SCHEDULE: ${{ github.event.schedule }}
           MANUAL_STAGE: ${{ inputs.stage }}
           MANUAL_CONFIRM: ${{ inputs.confirm }}
-          PRIVATE_SOURCE_COMMIT: 'a026862546f5ac1fc6ca01af57843ce40fa37898'
-          PILOT_SHA256: '007cf233611d7f99decf6ec10833350bcaab5bab0e8693fd378c0655920ef000'
+          PRIVATE_SOURCE_COMMIT: '22fd717c0d80dbe75b3de66a061554de7b139428'
+          PILOT_SHA256: '67f358f97ddb66d8933117c4b30d1f7f9e3e8749f21b81985dd1d1b43e0c35fa'
           POLICY_SHA256: '1428657b39d753c094c8ea04707316913c9b27cb6d3a9a5217c6b5a70103a1ab'
           APPROVED_DAY: '2026-12-25'
         run: |
@@ -55,44 +55,49 @@ jobs:
           python3 -I - <<'PY'
           import base64, datetime as dt, hashlib, http.client, json, os, pathlib, re, ssl, subprocess, sys, tempfile
           from zoneinfo import ZoneInfo
-          def need(ok):
-              if not ok: raise RuntimeError('GATE_REJECTED')
+          class GateStop(Exception): pass
+          def need(ok,code='GATE_REJECTED'):
+              if not ok: raise GateStop(code)
           def main():
               e=os.environ; day=dt.date.fromisoformat(e['APPROVED_DAY'])
               local=dt.datetime.now(ZoneInfo('Europe/Rome'))
               need(e.get('GITHUB_ACTIONS')=='true' and e.get('GITHUB_REPOSITORY')=='scrubsleft/multipla-paper-engine' and e.get('GITHUB_ACTOR')=='scrubsleft' and e.get('GITHUB_REF')=='refs/heads/main' and e.get('GITHUB_RUN_ATTEMPT')=='1')
               if e.get('EVENT_MODE')=='schedule':
-                  need(local.date()==day)
                   capture=f'3,13,23,33,43,53 6-22 {day.day} {day.month} *'
                   close=f'15 23 {day.day} {day.month} *'
-                  need(e.get('EVENT_SCHEDULE') in (capture,close))
+                  need(e.get('EVENT_SCHEDULE') in (capture,close),'SCHEDULE_SCOPE')
+                  if local.date()!=day:print('SNAPSHOT_LIGHT_SKIPPED_DATE');return 0
                   stage='capture' if e['EVENT_SCHEDULE']==capture else 'finalize'
               else:
                   need(e.get('EVENT_MODE')=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY')
                   stage=e['MANUAL_STAGE']
               if stage=='initialize':need(local.date()<day or (local.date()==day and local.hour<6))
-              elif stage=='capture':need(local.date()==day and 6<=local.hour<23 and local.minute%10 in (3,4,5))
+              elif stage=='capture':
+                  admitted=local.date()==day and 6<=local.hour<23 and (local.hour>6 or local.minute>=3)
+                  if not admitted and e.get('EVENT_MODE')=='schedule':print('SNAPSHOT_LIGHT_SKIPPED_OUTSIDE_CAPTURE_SLOT');return 0
+                  need(admitted,'OUTSIDE_CAPTURE_SLOT')
               elif stage=='finalize':need(local.date()>day or (local.date()==day and local.hour>=23))
               else:need(False)
               pin=e['PRIVATE_SOURCE_COMMIT']; need(re.fullmatch(r'[a-f0-9]{40}',pin))
-              token=e['PAPER_DATA_TOKEN'];need(bool(token))
+              token=e['PAPER_DATA_TOKEN'];need(bool(token),'ARCHIVE_TOKEN_REQUIRED')
               root='/repos/scrubsleft/multipla-paper-data'
               def get(path):
                   c=http.client.HTTPSConnection('api.github.com',timeout=6,context=ssl.create_default_context())
                   try:
                       c.request('GET',root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'snapshot-light-loader'})
-                      r=c.getresponse();raw=r.read(1024*1024+1);need(r.status==200 and len(raw)<=1024*1024)
+                      r=c.getresponse();raw=r.read(1024*1024+1)
+                      need(r.status==200,'PRIVATE_API_HTTP_'+str(r.status));need(len(raw)<=1024*1024,'PRIVATE_API_BODY_CAP')
                       return json.loads(raw)
                   finally:c.close()
-              repo=get('');need(repo.get('full_name')=='scrubsleft/multipla-paper-data' and repo.get('private') is True and repo.get('default_branch')=='main')
+              repo=get('');need(repo.get('full_name')=='scrubsleft/multipla-paper-data' and repo.get('private') is True and repo.get('default_branch')=='main','PRIVATE_DESTINATION_REQUIRED')
               with tempfile.TemporaryDirectory() as d:
                   for filename,expected in [('pilot.py',e['PILOT_SHA256']),('policy.json',e['POLICY_SHA256'])]:
                       need(re.fullmatch(r'[a-f0-9]{64}',expected))
                       source_name=filename if filename=='pilot.py' else 'policy-'+day.isoformat()+'.json'
                       f=get('/contents/integrations/snapshot-live-light/v1.0/'+source_name+'?ref='+pin)
                       need(f.get('encoding')=='base64' and f.get('type')=='file')
-                      raw=base64.b64decode(f['content']);need(hashlib.sha256(raw).hexdigest()==expected)
-                      need(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==f['sha'])
+                      raw=base64.b64decode(f['content']);need(hashlib.sha256(raw).hexdigest()==expected,'PRIVATE_SOURCE_HASH')
+                      need(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==f['sha'],'PRIVATE_SOURCE_BLOB')
                       pathlib.Path(d,filename).write_bytes(raw)
                   policy=json.loads(pathlib.Path(d,'policy.json').read_bytes())
                   need(policy.get('enabled') is True and policy.get('day')==day.isoformat() and policy.get('mode')=='PAPER_ONLY')
@@ -103,5 +108,8 @@ jobs:
                   need(re.fullmatch(r'[A-Z0-9_]{1,80}',status) and not any(s and s in status for s in (token,e.get('MOVIODDS_API_KEY'))))
                   print(status);return result.returncode
           try:sys.exit(main())
-          except Exception:print('SNAPSHOT_LIGHT_GATE_OR_EXECUTION_FAILED');sys.exit(1)
+          except GateStop as e:print('SNAPSHOT_LIGHT_LOADER_'+str(e));sys.exit(1)
+          except Exception as e:
+              kind={AttributeError:'ATTRIBUTE',TypeError:'TYPE',KeyError:'KEY',ValueError:'VALUE',TimeoutError:'TIMEOUT',OSError:'OS',json.JSONDecodeError:'JSON',subprocess.TimeoutExpired:'TIMEOUT'}.get(type(e),'UNEXPECTED')
+              print('SNAPSHOT_LIGHT_LOADER_FAILED_'+kind);sys.exit(1)
           PY
