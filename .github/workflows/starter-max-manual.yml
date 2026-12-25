@@ -1,23 +1,23 @@
 name: STARTER MAX - Manual provider diagnostic
-run-name: STARTER MAX - manual PAPER_ONLY
+run-name: RC1.2 raw parity - PAPER_ONLY
 "on":
   workflow_dispatch:
     inputs:
       confirm:
-        description: "Type PAPER_ONLY to authorize one bounded diagnostic"
+        description: "Type PAPER_ONLY for one raw acquisition per selected sport"
         required: true
         type: string
       socket_idle:
-        description: "Confirm no LIVE NOW, other acquisition or WebSocket is running"
+        description: "Confirm no active LIVE acquisition, no pilot overlap, and sufficient existing provider allowance"
         required: true
         type: boolean
         default: false
       diagnostic_sport:
-        description: "auto: select a sport with up to three eligible LIVE leagues"
+        description: "auto = tennis, basketball and volleyball (maximum 3 calls)"
         required: true
         type: choice
         default: auto
-        options: [auto, basketball, volleyball, tennis, soccer, ice_hockey, handball]
+        options: [auto, basketball, volleyball, tennis]
 permissions: {}
 concurrency:
   group: starter-max-manual-diagnostic
@@ -28,7 +28,7 @@ jobs:
       github.repository == 'scrubsleft/multipla-paper-engine' &&
       github.event.repository.private == false &&
       github.event_name == 'workflow_dispatch' &&
-      github.ref == 'refs/heads/main' &&
+      github.ref == 'refs/heads/qa/rc12-raw-parity' &&
       github.actor == github.repository_owner &&
       github.triggering_actor == github.repository_owner &&
       github.run_attempt == 1 && inputs.confirm == 'PAPER_ONLY' &&
@@ -36,7 +36,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:
-      - name: Verify private client and run one diagnostic
+      - name: Acquire once per sport and compare both pinned versions privately
         shell: bash
         env:
           PAPER_DATA_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
@@ -44,77 +44,126 @@ jobs:
           PAPER_CONFIRM: ${{ inputs.confirm }}
           SOCKET_IDLE: ${{ inputs.socket_idle }}
           DIAGNOSTIC_SPORT: ${{ inputs.diagnostic_sport }}
-          PRIVATE_SOURCE_COMMIT: 7ff97a8a6d7fc791b7a4da1ee4854efd423ca284
         run: |
           set -euo pipefail
           umask 077
           python3 -I - <<'PY'
-          import base64, hashlib, http.client, json, os, pathlib, ssl, subprocess, sys, tempfile
-
+          import base64, datetime, gzip, hashlib, http.client, io, json, os, pathlib, ssl, subprocess, sys, tempfile, time
+          from urllib.parse import urlencode, quote
+          from zoneinfo import ZoneInfo
           ROOT = '/repos/scrubsleft/multipla-paper-data'
-          PIN = '7ff97a8a6d7fc791b7a4da1ee4854efd423ca284'
-          DIR = 'integrations/starter-max/manual-actions-v1.0/'
-          FILES = {
-              'probe.py': (32438, 'b92fceab4c7b5e3abe4598bb512889ddcaeb483b', '7675c63642471631975a285559f4281a78f5266fa1d6c6a38e56c5782601cf1d'),
-              'test_probe.py': (14352, '47203cc335571aabda8a1dc293c1c41b3cb76f97', 'f344393911cb7e54c49632f8e209d9698be31879f3a13bad3179436b948166b1'),
+          BRANCH = 'qa/rc12-release-alignment-20261225'
+          DIR = 'integrations/moviodds-fast/'
+          QA = DIR + 'consolidated-v3.2-rc1/cpu-safe-rc1.2/pre-release/'
+          PINS = {
+              'base.mjs': (DIR+'worker-v3.1.mjs', 'caf46f3b3ada2c0cff949053cf9ddafbd7de9ccb', 'c3452fce5298dd28207ddae173518e83eb59cc8f'),
+              'candidate.mjs': (DIR+'consolidated-v3.2-rc1/worker-v3.2-consolidated-rc1.2.mjs', '4646a5f92780cc1f61aac637f4334f1469adb03d', 'c6ebd5b7fa6059473640dac49718cc0bf9ac062f'),
+              'compare.mjs': (QA+'raw-parity.mjs', '80161f45996b99c1aa655b5207aabbbe8a86c9e1', 'c683034dc703d6998ae7e2bfa4dc9c86b223dcdb'),
           }
-
+          CAP = 393216
           def require(ok):
               if not ok:
                   raise ValueError('PRECHECK')
-
-          def get(path, token):
-              c = http.client.HTTPSConnection('api.github.com', timeout=8, context=ssl.create_default_context())
+          def http(host, path, headers, cap, method='GET', body=None):
+              c = http.client.HTTPSConnection(host, timeout=12, context=ssl.create_default_context())
               try:
-                  c.request('GET', path, headers={'Authorization': 'Bearer '+token, 'Accept': 'application/vnd.github+json', 'User-Agent': 'starter-max-manual', 'X-GitHub-Api-Version': '2022-11-28'})
+                  c.request(method, path, body=body, headers=headers)
                   r = c.getresponse()
-                  require(r.status == 200)
-                  raw = r.read(131073)
-                  require(len(raw) <= 131072)
-                  return json.loads(raw)
+                  raw = r.read(cap+1)
+                  require(len(raw)<=cap)
+                  encoding = (r.getheader('Content-Encoding') or 'identity').lower()
+                  if encoding=='gzip':
+                      with gzip.GzipFile(fileobj=io.BytesIO(raw)) as g:
+                          raw=g.read(cap+1)
+                  else:
+                      require(encoding=='identity')
+                  require(len(raw)<=cap)
+                  return r.status, raw
               finally:
                   c.close()
-
-          def fetch_source(name, token):
-              size, blob, sha256 = FILES[name]
-              d = get(ROOT+'/contents/'+DIR+name+'?ref='+PIN, token)
-              require(d.get('type') == 'file' and d.get('encoding') == 'base64' and d.get('sha') == blob and d.get('size') == size)
-              raw = base64.b64decode(''.join(d['content'].split()), validate=True)
-              require(len(raw) == size and hashlib.sha256(raw).hexdigest() == sha256)
-              require(hashlib.sha1(b'blob '+str(size).encode()+b'\0'+raw).hexdigest() == blob)
+          def gh(path, token, method='GET', body=None):
+              status,raw=http('api.github.com',path,{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json','User-Agent':'rc12-raw-parity','X-GitHub-Api-Version':'2022-11-28'},524288,method,body)
+              require(status==(201 if method=='PUT' else 200))
+              return json.loads(raw)
+          def fetch_source(name,token):
+              path,ref,blob=PINS[name]
+              d=gh(ROOT+'/contents/'+path+'?ref='+ref,token)
+              require(d.get('type')=='file' and d.get('encoding')=='base64' and d.get('sha')==blob)
+              raw=base64.b64decode(''.join(d['content'].split()),validate=True)
+              require(len(raw)==d.get('size') and hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==blob)
               return raw
-
+          def now():
+              return datetime.datetime.now(datetime.timezone.utc).isoformat()
+          def save(token,run,report):
+              path=ROOT+'/contents/'+QA+'raw-parity/run-'+run+'.json'
+              data=(json.dumps(report,indent=2,ensure_ascii=True,allow_nan=False)+'\n').encode()
+              require(len(data)<131072)
+              payload=json.dumps({'message':'PAPER_ONLY: one-shot raw parity evidence','content':base64.b64encode(data).decode(),'branch':BRANCH}).encode()
+              result=gh(path,token,'PUT',payload)
+              d=gh(path+'?ref='+result['commit']['sha'],token)
+              require(base64.b64decode(''.join(d['content'].split()),validate=True)==data)
           def main():
-              try:
-                  e = os.environ
-                  require(e.get('GITHUB_REPOSITORY') == 'scrubsleft/multipla-paper-engine' and e.get('GITHUB_EVENT_NAME') == 'workflow_dispatch' and e.get('GITHUB_REF') == 'refs/heads/main' and e.get('GITHUB_RUN_ATTEMPT') == '1')
-                  require(e.get('GITHUB_ACTOR') == e.get('GITHUB_TRIGGERING_ACTOR') == 'scrubsleft' and e.get('PAPER_CONFIRM') == 'PAPER_ONLY' and e.get('SOCKET_IDLE') == 'true' and e.get('PRIVATE_SOURCE_COMMIT') == PIN)
-                  require(e.get('DIAGNOSTIC_SPORT') in ('auto', 'basketball', 'volleyball', 'tennis', 'soccer', 'ice_hockey', 'handball'))
-                  token, key = e['PAPER_DATA_TOKEN'], e['MOVIODDS_API_KEY']
-                  require(all(x and '\r' not in x and '\n' not in x for x in (token, key)))
-                  d = get(ROOT, token)
-                  require(d.get('full_name') == ROOT.removeprefix('/repos/') and d.get('private') is True and d.get('visibility') == 'private' and d.get('default_branch') == 'main' and d.get('permissions', {}).get('push') is True)
-                  with tempfile.TemporaryDirectory(prefix='starter-max-') as tmp:
-                      for name in FILES:
-                          pathlib.Path(tmp, name).write_bytes(fetch_source(name, token))
-                      clean = {'PATH': e.get('PATH', '/usr/bin:/bin'), 'LANG': 'C.UTF-8'}
-                      test = subprocess.run([sys.executable, '-E', '-s', '-B', '-m', 'unittest', '-q', 'test_probe'], cwd=tmp, env=clean, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=15)
-                      require(test.returncode == 0)
-                      print('STARTER_MAX: OFFLINE_PREFLIGHT_OK', flush=True)
-                      child_env = {**clean, **{k: e[k] for k in ('GITHUB_REPOSITORY', 'GITHUB_EVENT_NAME', 'GITHUB_REF', 'GITHUB_RUN_ATTEMPT', 'GITHUB_ACTOR', 'GITHUB_TRIGGERING_ACTOR', 'GITHUB_RUN_ID', 'GITHUB_SHA', 'PAPER_CONFIRM', 'SOCKET_IDLE', 'DIAGNOSTIC_SPORT', 'PRIVATE_SOURCE_COMMIT', 'MOVIODDS_API_KEY', 'PAPER_DATA_TOKEN')}}
-                      run = subprocess.run([sys.executable, '-I', '-B', 'probe.py'], cwd=tmp, env=child_env, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=175)
-                      msg = run.stdout.strip()
-                      if run.returncode == 0 and msg == b'STARTER_MAX: PRIVATE_EVIDENCE_VERIFIED':
-                          print('STARTER_MAX: PRIVATE_EVIDENCE_VERIFIED')
-                          return 0
-                      if msg == b'STARTER_MAX: PREFLIGHT_BLOCKED':
-                          print('STARTER_MAX: PRIVATE_PREFLIGHT_BLOCKED')
-                      else:
-                          print('STARTER_MAX: PRIVATE_EVIDENCE_UNCONFIRMED')
-                      return 1
-              except BaseException:
-                  print('STARTER_MAX: BOOTSTRAP_BLOCKED')
-                  return 1
-
-          raise SystemExit(main())
+              e=os.environ
+              require(e.get('GITHUB_REPOSITORY')=='scrubsleft/multipla-paper-engine' and e.get('GITHUB_REF')=='refs/heads/qa/rc12-raw-parity' and e.get('GITHUB_EVENT_NAME')=='workflow_dispatch' and e.get('GITHUB_RUN_ATTEMPT')=='1')
+              require(e.get('GITHUB_ACTOR')==e.get('GITHUB_TRIGGERING_ACTOR')=='scrubsleft' and e.get('PAPER_CONFIRM')=='PAPER_ONLY' and e.get('SOCKET_IDLE')=='true')
+              local=datetime.datetime.now(ZoneInfo('Europe/Rome'))
+              require(local.date()!=datetime.date(2026,12,25) or local.hour<6)
+              selected=e['DIAGNOSTIC_SPORT']
+              require(selected in ('auto','tennis','basketball','volleyball'))
+              sports=['tennis','basketball','volleyball'] if selected=='auto' else [selected]
+              token,key=e['PAPER_DATA_TOKEN'],e['MOVIODDS_API_KEY']
+              require(all(x and '\r' not in x and '\n' not in x for x in (token,key)))
+              d=gh(ROOT,token)
+              require(d.get('full_name')==ROOT.removeprefix('/repos/') and d.get('private') is True and d.get('visibility')=='private' and d.get('permissions',{}).get('push') is True)
+              run=e['GITHUB_RUN_ID']
+              require(run.isascii() and run.isdigit())
+              # One evidence file per owner-triggered run; never overwrite existing evidence.
+              report={'mode':'PAPER_ONLY','record_type':'RAW_INPUT_PARITY','run_id':run,'started_utc':now(),'source_pins':PINS,'requested_sports':sports,'max_provider_calls':len(sports),'provider_calls_attempted':0,'rows':[],'scope':'Live raw odds body once per sport; same decoded bytes for both normalizers. Native Node CPU only, not Cloudflare. No D1, deployment or publication. Raw files removed with temporary directory.'}
+              with tempfile.TemporaryDirectory(prefix='raw-parity-') as tmp:
+                  for name in PINS:
+                      pathlib.Path(tmp,name).write_bytes(fetch_source(name,token))
+                  clean={'PATH':e.get('PATH','/usr/bin:/bin'),'LANG':'C.UTF-8'}
+                  test=subprocess.run(['node','compare.mjs','--selftest'],cwd=tmp,env=clean,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=15)
+                  require(test.returncode==0 and test.stdout.strip()==b'RAW_PARITY_SELFTEST_OK')
+                  print('RAW_PARITY: NATIVE_PREFLIGHT_OK',flush=True)
+                  for sport in sports:
+                      row={'sport':sport,'started_utc':now()}
+                      report['rows'].append(row)
+                      report['provider_calls_attempted']+=1
+                      try:
+                          start=time.monotonic()
+                          status,raw=http('moviodds.com','/odds?'+urlencode({'sport':sport,'in_play':'1','stats':'1'}),{'X-API-Key':key,'Accept':'application/json','Accept-Encoding':'gzip'},CAP)
+                          row.update(http=status,acquisition_ms=round((time.monotonic()-start)*1000,3),raw_bytes=len(raw),raw_sha256=hashlib.sha256(raw).hexdigest())
+                          if status!=200:
+                              row['status']='HTTP_NOT_200'
+                              break
+                          require(not any(s.encode() in raw for s in (key,token)))
+                          target=pathlib.Path(tmp,'input.json')
+                          target.write_bytes(raw)
+                          try:
+                              result=subprocess.run(['node','compare.mjs',sport,str(target)],cwd=tmp,env=clean,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=45)
+                              require(result.returncode==0 and len(result.stdout)<=65536)
+                              checked=json.loads(result.stdout)
+                              require(checked.get('sport')==sport and checked.get('raw_sha256')==row['raw_sha256'] and checked.get('raw_bytes')==row['raw_bytes'])
+                              row['comparison']=checked
+                              row['status']='COMPARED' if 'base' in checked else 'NORMALIZATION_FAILED'
+                          finally:
+                              target.unlink(missing_ok=True)
+                          if row['status']!='COMPARED':
+                              break
+                      except Exception:
+                          row['status']='ACQUISITION_OR_COMPARISON_BLOCKED'
+                          break
+                      finally:
+                          row['finished_utc']=now()
+              report['finished_utc']=now()
+              report['status']='COMPLETE' if len(report['rows'])==len(sports) and all(x['status']=='COMPARED' for x in report['rows']) else 'PARTIAL_OR_BLOCKED'
+              save(token,run,report)
+              print('RAW_PARITY: PRIVATE_EVIDENCE_VERIFIED')
+              return 0
+          try:
+              raise SystemExit(main())
+          except Exception:
+              print('RAW_PARITY: BLOCKED_OR_UNCONFIRMED')
+              raise SystemExit(1)
           PY
