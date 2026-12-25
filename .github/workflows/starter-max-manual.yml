@@ -64,7 +64,7 @@ jobs:
           def require(ok):
               if not ok:
                   raise ValueError('PRECHECK')
-          def http(host, path, headers, cap, method='GET', body=None):
+          def request_http(host, path, headers, cap, method='GET', body=None):
               c = http.client.HTTPSConnection(host, timeout=12, context=ssl.create_default_context())
               try:
                   c.request(method, path, body=body, headers=headers)
@@ -82,7 +82,7 @@ jobs:
               finally:
                   c.close()
           def gh(path, token, method='GET', body=None):
-              status,raw=http('api.github.com',path,{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json','User-Agent':'rc12-raw-parity','X-GitHub-Api-Version':'2022-11-28'},524288,method,body)
+              status,raw=request_http('api.github.com',path,{'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','Content-Type':'application/json','User-Agent':'rc12-raw-parity','X-GitHub-Api-Version':'2022-11-28'},524288,method,body)
               require(status==(201 if method=='PUT' else 200))
               return json.loads(raw)
           def fetch_source(name,token):
@@ -132,7 +132,7 @@ jobs:
                       report['provider_calls_attempted']+=1
                       try:
                           start=time.monotonic()
-                          status,raw=http('moviodds.com','/odds?'+urlencode({'sport':sport,'in_play':'1','stats':'1'}),{'X-API-Key':key,'Accept':'application/json','Accept-Encoding':'gzip'},CAP)
+                          status,raw=request_http('moviodds.com','/odds?'+urlencode({'sport':sport,'in_play':'1','stats':'1'}),{'X-API-Key':key,'Accept':'application/json','Accept-Encoding':'gzip'},CAP)
                           row.update(http=status,acquisition_ms=round((time.monotonic()-start)*1000,3),raw_bytes=len(raw),raw_sha256=hashlib.sha256(raw).hexdigest())
                           if status!=200:
                               row['status']='HTTP_NOT_200'
