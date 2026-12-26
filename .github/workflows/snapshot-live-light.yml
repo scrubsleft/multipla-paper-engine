@@ -1,9 +1,10 @@
-# Authorized one-day PAPER_ONLY pilot: 25 December 2026 Europe/Rome.
-# Exact date/year gate in the loader and private client; no recurring provider collection.
-# Owner-approved CONTEXT LIGHT V1.1 replacement for remaining slots of this same day.
-# Raw capture is preserved; adaptive historical recovery runs after verified capture.
-name: SNAPSHOT LIVE LIGHT - dated pilot
+# Owner-authorized recurring PAPER_ONLY H24 collection.
+# All data stays private; exact pinned sources and native gates precede provider use.
+name: SNAPSHOT LIVE LIGHT - H24
 "on":
+  push:
+    branches: [main]
+    paths: ['.github/workflows/snapshot-live-light.yml']
   workflow_dispatch:
     inputs:
       confirm:
@@ -11,15 +12,13 @@ name: SNAPSHOT LIVE LIGHT - dated pilot
         required: true
         type: string
       stage:
-        description: "Initialize before 06:00, capture in slot, finalize after 23:00"
+        description: "Verify, capture current UTC slot, or reconcile closed-day cleanup"
         required: true
         type: choice
-        options: [initialize, capture, finalize]
+        options: [verify, capture, finalize]
   schedule:
-    - cron: '3,13,23,33,43,53 6-22 25 12 *'
-      timezone: Europe/Rome
-    - cron: '15 23 25 12 *'
-      timezone: Europe/Rome
+    - cron: '3,13,23,33,43,53 * * * *'
+    - cron: '15 0 * * *'
 permissions: {}
 concurrency:
   group: snapshot-light-dated-pilot
@@ -33,10 +32,10 @@ jobs:
       github.actor == github.repository_owner &&
       github.triggering_actor == github.repository_owner &&
       github.run_attempt == 1 &&
-      (github.event_name == 'schedule' ||
+      (github.event_name == 'schedule' || github.event_name == 'push' ||
        (github.event_name == 'workflow_dispatch' && inputs.confirm == 'PAPER_ONLY'))
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Gate, verify pinned private code, run without public data
         shell: bash
@@ -47,45 +46,33 @@ jobs:
           EVENT_SCHEDULE: ${{ github.event.schedule }}
           MANUAL_STAGE: ${{ inputs.stage }}
           MANUAL_CONFIRM: ${{ inputs.confirm }}
-          PRIVATE_SOURCE_COMMIT: '22fd717c0d80dbe75b3de66a061554de7b139428'
-          PILOT_SHA256: '67f358f97ddb66d8933117c4b30d1f7f9e3e8749f21b81985dd1d1b43e0c35fa'
-          POLICY_SHA256: '1428657b39d753c094c8ea04707316913c9b27cb6d3a9a5217c6b5a70103a1ab'
-          CONTEXT_SOURCE_COMMIT: 'd276862ec0b821b113012f5daa267f9165e92bf4'
-          CONTEXT_PILOT_SHA256: '36b844efb21310114a91555abc30b807c05a405caba29961154cb6f492ded503'
-          CONTEXT_TEST_SHA256: '3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'
-          CONTEXT_OFF_POLICY_SHA256: '48ca267b380d0ac758c67a8defe9f5f42f95ad3a24fe805f0f7e9327825cb638'
+          H24_SOURCE_COMMIT: '4bea3faaa54d00ea9a62b2892fc306df9190616f'
+          H24_APPROVAL: 'OWNER_APPROVED_20261226_H24'
+          BASE_SOURCE_COMMIT: 'd276862ec0b821b113012f5daa267f9165e92bf4'
           ADAPTIVE_SOURCE_COMMIT: '9a1277d552b64cb8317bf98dfa58f74efc265dc0'
-          APPROVED_DAY: '2026-12-25'
         run: |
           set -euo pipefail
           umask 077
           python3 -I - <<'PY'
           import base64, datetime as dt, hashlib, http.client, json, os, pathlib, re, ssl, subprocess, sys, tempfile, time
-          from zoneinfo import ZoneInfo
           class GateStop(Exception): pass
           def need(ok,code='GATE_REJECTED'):
               if not ok: raise GateStop(code)
           def main():
-              started=time.monotonic(); e=os.environ; day=dt.date.fromisoformat(e['APPROVED_DAY'])
-              local=dt.datetime.now(ZoneInfo('Europe/Rome'))
+              started=time.monotonic();e=os.environ
               need(e.get('GITHUB_ACTIONS')=='true' and e.get('GITHUB_REPOSITORY')=='scrubsleft/multipla-paper-engine' and e.get('GITHUB_ACTOR')=='scrubsleft' and e.get('GITHUB_REF')=='refs/heads/main' and e.get('GITHUB_RUN_ATTEMPT')=='1')
-              if e.get('EVENT_MODE')=='schedule':
-                  capture=f'3,13,23,33,43,53 6-22 {day.day} {day.month} *'
-                  close=f'15 23 {day.day} {day.month} *'
-                  need(e.get('EVENT_SCHEDULE') in (capture,close),'SCHEDULE_SCOPE')
-                  if local.date()!=day:print('SNAPSHOT_LIGHT_SKIPPED_DATE');return 0
-                  stage='capture' if e['EVENT_SCHEDULE']==capture else 'finalize'
+              need(e.get('H24_APPROVAL')=='OWNER_APPROVED_20261226_H24','H24_APPROVAL_REQUIRED')
+              event=e.get('EVENT_MODE')
+              if event=='schedule':
+                  schedule=e.get('EVENT_SCHEDULE')
+                  need(schedule in ('3,13,23,33,43,53 * * * *','15 0 * * *'),'SCHEDULE_SCOPE')
+                  stage='capture' if schedule.startswith('3,') else 'finalize'
+              elif event=='push':
+                  stage='verify' # publication-triggered offline gate only, no provider or cleanup
               else:
-                  need(e.get('EVENT_MODE')=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY')
+                  need(event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY')
                   stage=e['MANUAL_STAGE']
-              if stage=='initialize':need(local.date()<day or (local.date()==day and local.hour<6))
-              elif stage=='capture':
-                  admitted=local.date()==day and 6<=local.hour<23 and (local.hour>6 or local.minute>=3)
-                  if not admitted and e.get('EVENT_MODE')=='schedule':print('SNAPSHOT_LIGHT_SKIPPED_OUTSIDE_CAPTURE_SLOT');return 0
-                  need(admitted,'OUTSIDE_CAPTURE_SLOT')
-              elif stage=='finalize':need(local.date()>day or (local.date()==day and local.hour>=23))
-              else:need(False)
-              pin=e['PRIVATE_SOURCE_COMMIT']; need(re.fullmatch(r'[a-f0-9]{40}',pin))
+              need(stage in ('verify','capture','finalize'),'MODE_INVALID')
               token=e['PAPER_DATA_TOKEN'];need(bool(token),'ARCHIVE_TOKEN_REQUIRED')
               root='/repos/scrubsleft/multipla-paper-data'
               def get(path):
@@ -99,56 +86,43 @@ jobs:
               repo=get('');need(repo.get('full_name')=='scrubsleft/multipla-paper-data' and repo.get('private') is True and repo.get('default_branch')=='main','PRIVATE_DESTINATION_REQUIRED')
               with tempfile.TemporaryDirectory() as d:
                   def pinned_file(filename,source,commit,expected):
-                      need(re.fullmatch(r'[a-f0-9]{40}',commit) and re.fullmatch(r'[a-f0-9]{64}',expected))
+                      need(re.fullmatch(r'[a-f0-9]{40}',commit) and re.fullmatch(r'[a-f0-9]{64}',expected),'PIN_SCOPE')
                       f=get('/contents/'+source+'?ref='+commit)
-                      need(f.get('encoding')=='base64' and f.get('type')=='file')
+                      need(f.get('encoding')=='base64' and f.get('type')=='file','PRIVATE_SOURCE_SCHEMA')
                       raw=base64.b64decode(f['content']);need(hashlib.sha256(raw).hexdigest()==expected,'PRIVATE_SOURCE_HASH')
                       need(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==f['sha'],'PRIVATE_SOURCE_BLOB')
                       out=pathlib.Path(d,filename);out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(raw)
-                  base='integrations/snapshot-live-light/v1.0/'
-                  if stage=='capture':
-                      cp=e['CONTEXT_SOURCE_COMMIT']
-                      pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',cp,e['CONTEXT_PILOT_SHA256'])
-                      pinned_file('test_pilot.py',base+'test_pilot.py',cp,e['CONTEXT_TEST_SHA256'])
-                      pinned_file('policy.json',base+'policy.json',cp,e['CONTEXT_OFF_POLICY_SHA256'])
-                      # Native offline gate: original 49 tests and three exact league coverage checks.
-                      # No credentials are passed to the test process. No new provider requests.
-                      test_code=(
-                          "import sys,unittest\n"
-                          "sys.path.insert(0,sys.argv[1])\n"
-                          "import test_pilot as t\n"
-                          "suite=unittest.defaultTestLoader.loadTestsFromModule(t)\n"
-                          "r=unittest.TextTestRunner(verbosity=0).run(suite)\n"
-                          "assert r.testsRun==49 and r.wasSuccessful() and not r.skipped\n"
-                          "for sport,league in [('basketball','NBL'),('soccer','Bangladesh Premier League'),('soccer','Myanmar National League')]:\n"
-                          "    m=t.fixture(sport,league=league)\n"
-                          "    assert t.p.project({'matches':[m]},sport,t.p.iso(t.T),'a'*64)['eligible_rows']==1\n"
-                          "    assert not t.p.eligible(dict(m,league=league+' U21'),sport)\n"
-                      )
-                      test_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
-                      tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=35)
-                      need(tested.returncode==0,'CONTEXT_NATIVE_TESTS_FAILED')
-                      print('SNAPSHOT_CONTEXT_NATIVE_TESTS_49_PLUS_3_OK')
-                  else:
-                      # Preserve the original initializer and finalizer, including retention checks.
-                      pinned_file('pilot.py',base+'pilot.py',pin,e['PILOT_SHA256'])
-                  pinned_file('policy.json',base+'policy-'+day.isoformat()+'.json',pin,e['POLICY_SHA256'])
-                  policy=json.loads(pathlib.Path(d,'policy.json').read_bytes())
-                  need(policy.get('enabled') is True and policy.get('day')==day.isoformat() and policy.get('mode')=='PAPER_ONLY')
-                  env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY'}
-                  if stage!='capture':env.pop('MOVIODDS_API_KEY',None)
-                  result=subprocess.run([sys.executable,'-I','-B',str(pathlib.Path(d,'pilot.py'))],env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=240)
-                  status=result.stdout.decode('ascii',errors='ignore').strip()
-                  need(re.fullmatch(r'[A-Z0-9_]{1,80}',status) and not any(s and s in status for s in (token,e.get('MOVIODDS_API_KEY'))))
-                  print(status)
-                  if result.returncode!=0 or stage!='capture' or status!='SNAPSHOT_LIGHT_OPERATION_VERIFIED':
-                      return result.returncode
-                  # Preserve successful raw capture even if historical enrichment cannot complete.
-                  if time.monotonic()-started>205:
-                      print('SNAPSHOT_ADAPTIVE_SKIPPED_TIME');return 0
-                  ap=e['ADAPTIVE_SOURCE_COMMIT']
-                  for source,digest in [
-                          ("integrations/snapshot-context-light/v1.1/scheduled-context.mjs", "2ae384e7bde9f7083d46abf71f8b257c8611a7ea14f449e3e27deb89b5238565"),
+                  bp=e['BASE_SOURCE_COMMIT'];hp=e['H24_SOURCE_COMMIT'];ap=e['ADAPTIVE_SOURCE_COMMIT']
+                  for dst,source,ref,digest in [
+                      ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',bp,'36b844efb21310114a91555abc30b807c05a405caba29961154cb6f492ded503'),
+                      ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
+                      ('policy.json','integrations/snapshot-live-light/v1.0/policy.json',bp,'48ca267b380d0ac758c67a8defe9f5f42f95ad3a24fe805f0f7e9327825cb638'),
+                      ('h24.py','integrations/snapshot-context-light/v1.1/h24.py',hp,'cdb3c6a3ca5fee21d8a94b5c9fbf9f609b1ef60ad36bac9a665ea32dee61b2fd'),
+                      ('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',hp,'3be23347a1367f7e7200c04efa0d8526e0afacfbba512ae64b201c847ee829b9'),
+                  ]:
+                      pinned_file(dst,source,ref,digest)
+                  test_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
+                  test_code=(
+                      "import sys,unittest\n"
+                      "sys.path.insert(0,sys.argv[1])\n"
+                      "import test_pilot as t\n"
+                      "s=unittest.defaultTestLoader.loadTestsFromModule(t)\n"
+                      "r=unittest.TextTestRunner(verbosity=0).run(s)\n"
+                      "assert r.testsRun==49 and r.wasSuccessful() and not r.skipped\n"
+                      "for sport,league in [('basketball','NBL'),('soccer','Bangladesh Premier League'),('soccer','Myanmar National League')]:\n"
+                      "    m=t.fixture(sport,league=league)\n"
+                      "    assert t.p.project({'matches':[m]},sport,t.p.iso(t.T),'a'*64)['eligible_rows']==1\n"
+                      "    assert not t.p.eligible(dict(m,league=league+' U21'),sport)\n"
+                      "import test_h24 as h\n"
+                      "r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromModule(h))\n"
+                      "assert r.testsRun==12 and r.wasSuccessful() and not r.skipped\n"
+                  )
+                  tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
+                  need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
+                  print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_12_OK')
+                  adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
+                  if stage in ('verify','capture'):
+                      for source,digest in [
                           ("integrations/snapshot-context-light/v1.1/schedule-core.mjs", "eb52fd1c5e03f2af0a532968877a9579c221249f675f77e69eb184e39a539361"),
                           ("integrations/snapshot-context-light/v1.1/schedule-tests.mjs", "c90e16e9fa9d781b4d57b063eacf12af7448eb081ef27a6f9bc270061b572674"),
                           ("integrations/snapshot-context-light/v1.1/adaptive-context.mjs", "51cf9b5e4ad8318aa00a48e2362978476aa4d94bff381f3fba060b9e5e57ef08"),
@@ -158,23 +132,40 @@ jobs:
                           ("integrations/live-time-safe/v1.0/time-safe.mjs", "f78ee10b267ff5c910b9421824cf8709a4c196b765c16d30c23090162eea05c3"),
                           ("integrations/live-rapid-priority/v1.0/priority-rapid.mjs", "5d0818e6c28ba587a19f9a3a5c7bea09a1c0c794468201d630d66508fb43f34d"),
                           ("integrations/moviodds-fast/worker-v3.1.mjs", "f316eba82c49bd9980a9b58a2cd9a7eb4999f457adebbb211bb957c1281fcad5"),
-                  ]:
-                      pinned_file(source,source,ap,digest)
-                  adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
-                  # Syntax and native unit gate, with no secrets or provider credentials.
-                  gate=subprocess.run(['node','--check',str(adaptive/'scheduled-context.mjs')],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
-                  need(gate.returncode==0,'ADAPTIVE_SYNTAX_FAILED')
-                  gate=subprocess.run(['node',str(adaptive/'native-gate.mjs')],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=25)
-                  need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_NATIVE_32_PLUS_29_OK','ADAPTIVE_NATIVE_TESTS_FAILED')
-                  print('SNAPSHOT_ADAPTIVE_NATIVE_32_PLUS_29_OK')
+                      ]:
+                          pinned_file(source,source,ap,digest)
+                      src='integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs'
+                      pinned_file(src,src,hp,'00dc0ed3802573058f743b2ad5e85947ac0d0a8efa3a4f3d691cbb034917b917')
+                      gate=subprocess.run(['node','--check',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
+                      need(gate.returncode==0,'ADAPTIVE_H24_SYNTAX_FAILED')
+                      gate=subprocess.run(['node',str(adaptive/'native-gate.mjs')],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=25)
+                      need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_NATIVE_32_PLUS_29_OK','ADAPTIVE_NATIVE_TESTS_FAILED')
+                      print('SNAPSHOT_ADAPTIVE_NATIVE_32_PLUS_29_OK')
+                  if stage=='verify':
+                      print('SNAPSHOT_H24_OFFLINE_GATES_VERIFIED');return 0
+                  day=dt.datetime.now(dt.timezone.utc).date().isoformat()
+                  need(day>='2026-12-26','H24_DATE_SCOPE')
+                  env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY','H24_DAY':day}
+                  if stage!='capture':env.pop('MOVIODDS_API_KEY',None)
+                  code="import sys,runpy;sys.path.insert(0,sys.argv[1]);runpy.run_module('h24',run_name='__main__')"
+                  result=subprocess.run([sys.executable,'-I','-B','-c',code,d],cwd=d,env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=520 if stage=='finalize' else 160)
+                  statuses=result.stdout.decode('ascii',errors='strict').strip().splitlines()
+                  need(statuses and all(re.fullmatch(r'[A-Z0-9_]{1,120}',s) and not any(x and x in s for x in (token,e.get('MOVIODDS_API_KEY'))) for s in statuses),'H24_STATUS_UNVERIFIED')
+                  for s in statuses: print(s)
+                  if result.returncode or stage!='capture' or statuses[-1]!='SNAPSHOT_LIGHT_OPERATION_VERIFIED':
+                      return result.returncode
+                  if dt.datetime.now(dt.timezone.utc).date().isoformat()!=day:
+                      print('SNAPSHOT_ADAPTIVE_SKIPPED_DAY_BOUNDARY');return 0
                   left=min(100,250-(time.monotonic()-started))
                   if left<25:
                       print('SNAPSHOT_ADAPTIVE_SKIPPED_TIME');return 0
-                  # The existing FAST Worker owns the API key. The coordinator receives only the private archive token.
-                  aenv={**env,'ADAPTIVE_DAY':day.isoformat(),'ADAPTIVE_DEADLINE_MS':str(int((time.time()+left-4)*1000))}
+                  digest_code="import sys,datetime as dt,hashlib;sys.path.insert(0,sys.argv[1]);import h24 as h;print(hashlib.sha256(h.p.enc(h.dated(dt.date.fromisoformat(sys.argv[2])))).hexdigest())"
+                  digest=subprocess.check_output([sys.executable,'-I','-B','-c',digest_code,d,day],cwd=d,env=test_env,stderr=subprocess.DEVNULL,timeout=5).decode('ascii').strip()
+                  need(re.fullmatch(r'[a-f0-9]{64}',digest),'H24_POLICY_HASH')
+                  aenv={**env,'ADAPTIVE_DAY':day,'ADAPTIVE_POLICY_SHA256':digest,'ADAPTIVE_DEADLINE_MS':str(int((time.time()+left-4)*1000))}
                   aenv.pop('MOVIODDS_API_KEY',None)
-                  ar=subprocess.run(['node',str(adaptive/'scheduled-context.mjs')],cwd=d,env=aenv,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=left)
-                  ast=ar.stdout.decode('ascii',errors='ignore').strip()
+                  ar=subprocess.run(['node',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=aenv,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=left)
+                  ast=ar.stdout.decode('ascii',errors='strict').strip()
                   need(re.fullmatch(r'SNAPSHOT_ADAPTIVE_[A-Z0-9_]{1,80}',ast) and token not in ast,'ADAPTIVE_STATUS_UNVERIFIED')
                   print(ast);return ar.returncode
           try:sys.exit(main())
