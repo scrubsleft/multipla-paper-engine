@@ -121,7 +121,14 @@ jobs:
                       "r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromModule(h))\n"
                       f"assert r.testsRun=={htest} and r.wasSuccessful() and not r.skipped\n"
                   )
-                  tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
+                  tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=60)
+                  if candidate and tested.returncode:
+                      diag=tested.stderr.decode('utf-8',errors='replace')
+                      for line in diag.splitlines():
+                          if re.fullmatch(r'(?:FAIL|ERROR): test_[A-Za-z0-9_]+ \([A-Za-z0-9_.]+\)',line) or re.fullmatch(r'(?:Ran [0-9]+ tests? in [0-9.]+s|FAILED \([a-z=0-9, ]+\)|OK)',line):
+                              print(line)
+                          elif line.startswith(('AssertionError','Stop:','TypeError:','AttributeError:','NameError:','SyntaxError:','IndentationError:','KeyError:')):
+                              print(re.match(r'^[A-Za-z]+',line).group(0))
                   need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
                   print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_'+str(htest)+'_OK')
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
