@@ -71,7 +71,11 @@ jobs:
                   need(schedule in ('3,13,23,33,43,53 * * * *','15 0 * * *'),'SCHEDULE_SCOPE')
                   stage='capture' if schedule.startswith('3,') else 'finalize'
               elif event=='push':
-                  stage='verify' # publication-triggered offline gate only, no provider or cleanup
+                  # Owner-approved one-off validation of an existing slot. Claim/lease gates
+                  # prevent any duplicate provider acquisition; outside this slot push is offline.
+                  at=dt.datetime.now(dt.timezone.utc)-dt.timedelta(minutes=3)
+                  push_slot=f'{at.hour:02d}{at.minute//10*10+3:02d}'
+                  stage='capture' if at.date().isoformat()==e['H24_VALIDATION_DAY'] and push_slot==e['H24_VALIDATION_SLOT'] else 'verify'
               else:
                   need(event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY')
                   stage=e['MANUAL_STAGE']
@@ -101,7 +105,9 @@ jobs:
                   now=dt.datetime.now(dt.timezone.utc)
                   anchor=now-dt.timedelta(minutes=3)
                   slot=f'{anchor.hour:02d}{anchor.minute//10*10+3:02d}'
-                  canary=(stage=='capture' and event=='schedule' and now.date().isoformat()==e['H24_VALIDATION_DAY'] and anchor.date()==now.date() and slot==e['H24_VALIDATION_SLOT'])
+                  canary=(stage=='capture' and event in ('schedule','push') and now.date().isoformat()==e['H24_VALIDATION_DAY'] and anchor.date()==now.date() and slot==e['H24_VALIDATION_SLOT'])
+                  if event=='push' and stage=='capture' and not canary:
+                      print('SNAPSHOT_H24_CANARY_SLOT_ELAPSED');return 0
                   candidate=(stage=='verify' or canary)
                   if candidate: hp=e['H24_VALIDATION_COMMIT']
                   h_digest='bd71a97378611ff652363166943cc5f43eb07f75a5a0d8b663716a552c1c9a4d' if candidate else 'cdb3c6a3ca5fee21d8a94b5c9fbf9f609b1ef60ad36bac9a665ea32dee61b2fd'
