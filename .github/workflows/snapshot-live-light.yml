@@ -68,7 +68,7 @@ jobs:
                   need(schedule in ('3,13,23,33,43,53 * * * *','15 0 * * *'),'SCHEDULE_SCOPE')
                   stage='capture' if schedule.startswith('3,') else 'finalize'
               elif event=='push':
-                  stage='verify' # publication-triggered offline gate only, no provider or cleanup
+                  stage='verify' # temporary owner-approved one-off candidate gate/canary, production pins unchanged
               else:
                   need(event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY')
                   stage=e['MANUAL_STAGE']
@@ -93,12 +93,16 @@ jobs:
                       need(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==f['sha'],'PRIVATE_SOURCE_BLOB')
                       out=pathlib.Path(d,filename);out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(raw)
                   bp=e['BASE_SOURCE_COMMIT'];hp=e['H24_SOURCE_COMMIT'];ap=e['ADAPTIVE_SOURCE_COMMIT']
+                  # One-off approved candidate validation only. Scheduled capture/finalize keep their previous pins.
+                  candidate=(stage=='verify' and event=='push')
+                  cp='3f135d0f597cfb37e966bd181c3b6fe2d877dccc'
+                  htest=35 if candidate else 19
                   for dst,source,ref,digest in [
-                      ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',bp,'36b844efb21310114a91555abc30b807c05a405caba29961154cb6f492ded503'),
+                      ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',cp if candidate else bp,'bf169f1cbf58cb95de0ab97677b71374d5c8085e4aa304f2acd65c6339442d1e' if candidate else '36b844efb21310114a91555abc30b807c05a405caba29961154cb6f492ded503'),
                       ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
                       ('policy.json','integrations/snapshot-live-light/v1.0/policy.json',bp,'48ca267b380d0ac758c67a8defe9f5f42f95ad3a24fe805f0f7e9327825cb638'),
-                      ('h24.py','integrations/snapshot-context-light/v1.1/h24.py',hp,'bd71a97378611ff652363166943cc5f43eb07f75a5a0d8b663716a552c1c9a4d'),
-                      ('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',hp,'16cf4a88431a45b43163614a6bb9c53c05000b7123edbea7afbb13fa3e7b9b2b'),
+                      ('h24.py','integrations/snapshot-context-light/v1.1/h24.py',cp if candidate else hp,'ad044610a2a4fcb1ce0cb620edc138837ccd1944e4c2354ec8416ab5a48266df' if candidate else 'bd71a97378611ff652363166943cc5f43eb07f75a5a0d8b663716a552c1c9a4d'),
+                      ('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',cp if candidate else hp,'570ce908ddd914627113af1aba4041e853a6b463dd93fe447bbb5c84c7062695' if candidate else '16cf4a88431a45b43163614a6bb9c53c05000b7123edbea7afbb13fa3e7b9b2b'),
                   ]:
                       pinned_file(dst,source,ref,digest)
                   test_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
@@ -115,11 +119,11 @@ jobs:
                       "    assert not t.p.eligible(dict(m,league=league+' U21'),sport)\n"
                       "import test_h24 as h\n"
                       "r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromModule(h))\n"
-                      "assert r.testsRun==19 and r.wasSuccessful() and not r.skipped\n"
+                      f"assert r.testsRun=={htest} and r.wasSuccessful() and not r.skipped\n"
                   )
                   tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
                   need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
-                  print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_19_OK')
+                  print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_'+str(htest)+'_OK')
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
                   if stage in ('verify','capture'):
                       for source,digest in [
@@ -137,14 +141,20 @@ jobs:
                           corrected={'integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-tests.mjs','integrations/snapshot-context-light/v1.1/native-gate.mjs'}
                           pinned_file(source,source,hp if source in corrected else ap,digest)
                       src='integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs'
-                      pinned_file(src,src,hp,'ef8746a7acab33ff3cd384fc6b41e0ca5322f19faffee67f2ea05d32b56dc639')
+                      pinned_file(src,src,cp if candidate else hp,'31574834f7edcb932369132d55ef04661db6b52d5291c50552379c3a88368747' if candidate else 'ef8746a7acab33ff3cd384fc6b41e0ca5322f19faffee67f2ea05d32b56dc639')
                       gate=subprocess.run(['node','--check',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
                       need(gate.returncode==0,'ADAPTIVE_H24_SYNTAX_FAILED')
                       gate=subprocess.run(['node',str(adaptive/'native-gate.mjs')],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=25)
                       need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_NATIVE_32_PLUS_34_OK','ADAPTIVE_NATIVE_TESTS_FAILED')
                       print('SNAPSHOT_ADAPTIVE_NATIVE_32_PLUS_34_OK')
                   if stage=='verify':
-                      print('SNAPSHOT_H24_OFFLINE_GATES_VERIFIED');return 0
+                      print('SNAPSHOT_H24_OFFLINE_GATES_VERIFIED',flush=True)
+                      if candidate:
+                          code="import sys,os;sys.path.insert(0,sys.argv[1]);import test_h24 as h;sys.exit(0 if h.real_discovery_canary(os.environ['PAPER_DATA_TOKEN'],os.environ['MOVIODDS_API_KEY'],os.environ['GITHUB_RUN_ID']) else 2)"
+                          canary=subprocess.run([sys.executable,'-I','-B','-c',code,d],cwd=d,env=e,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=140)
+                          need(canary.returncode==0,'DYNAMIC_CATALOG_CANARY_INCOMPLETE')
+                          print('SNAPSHOT_DYNAMIC_CATALOG_CANARY_VERIFIED')
+                      return 0
                   day=dt.datetime.now(dt.timezone.utc).date().isoformat()
                   need(day>='2026-12-26','H24_DATE_SCOPE')
                   env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY','H24_DAY':day}
