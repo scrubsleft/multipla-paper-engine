@@ -1,6 +1,7 @@
 # Owner-authorized recurring PAPER_ONLY H24 collection.
 # All data stays private; exact pinned sources and native gates precede provider use.
 # Dynamic catalog policy starts on the 27 December 2026 UTC day; earlier manifests remain valid.
+# Owner-authorized parallel comparison is date-limited to 26 December UTC; no production data replacement.
 name: SNAPSHOT LIVE LIGHT - H24
 "on":
   push:
@@ -144,8 +145,33 @@ jobs:
                       gate=subprocess.run(['node',str(adaptive/'native-gate.mjs')],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=25)
                       need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_NATIVE_32_PLUS_34_OK','ADAPTIVE_NATIVE_TESTS_FAILED')
                       print('SNAPSHOT_ADAPTIVE_NATIVE_32_PLUS_34_OK')
+                  shadow_enabled=dt.datetime.now(dt.timezone.utc).date().isoformat()=='2026-12-26' and (stage=='capture' or (stage=='verify' and event=='push'))
+                  shadow_ready=False
+                  if shadow_enabled:
+                      try:
+                          pinned_file('parallel_test.py','integrations/snapshot-context-light/v1.1/parallel-test.py','44d271aa613b5affd800389f6ee716c7f52dc965','c320b2dbcff84401b028ef440d8c68fb1cc3bc0062cdb924f9c6341a40443a30')
+                          st=subprocess.run([sys.executable,'-I','-B','-c',"import sys;sys.path.insert(0,sys.argv[1]);import parallel_test as p;assert p.selftest()",d],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=25)
+                          shadow_ready=st.returncode==0
+                      except Exception:
+                          shadow_ready=False
+                      print('SNAPSHOT_PARALLEL_OFFLINE_OK' if shadow_ready else 'SNAPSHOT_PARALLEL_OFFLINE_FAILED',flush=True)
+                  def shadow(mode):
+                      if not shadow_ready:return 0
+                      try:
+                          se={**e,'PAPER_CONFIRM':'PAPER_ONLY','SHADOW_MODE':mode}
+                          sc="import sys,runpy;sys.path.insert(0,sys.argv[1]);runpy.run_module('parallel_test',run_name='__main__')"
+                          sr=subprocess.run([sys.executable,'-I','-B','-c',sc,d],cwd=d,env=se,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=145)
+                          msg=sr.stdout.decode('ascii',errors='strict').strip()
+                          need(re.fullmatch(r'SHADOW_[A-Z0-9_]{1,60}',msg) and token not in msg and (not e.get('MOVIODDS_API_KEY') or e['MOVIODDS_API_KEY'] not in msg),'SHADOW_STATUS_UNVERIFIED')
+                          print(msg,flush=True);return sr.returncode
+                      except Exception:
+                          print('SHADOW_EXECUTION_UNVERIFIED',flush=True);return 1
                   if stage=='verify':
-                      print('SNAPSHOT_H24_OFFLINE_GATES_VERIFIED');return 0
+                      print('SNAPSHOT_H24_OFFLINE_GATES_VERIFIED',flush=True)
+                      if shadow_enabled:
+                          need(shadow_ready,'SHADOW_NATIVE_FAILED')
+                          return shadow('paired')
+                      return 0
                   day=dt.datetime.now(dt.timezone.utc).date().isoformat()
                   need(day>='2026-12-26','H24_DATE_SCOPE')
                   env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY','H24_DAY':day}
@@ -170,7 +196,9 @@ jobs:
                   ar=subprocess.run(['node',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=aenv,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=left)
                   ast=ar.stdout.decode('ascii',errors='strict').strip()
                   need(re.fullmatch(r'SNAPSHOT_ADAPTIVE_[A-Z0-9_]{1,80}',ast) and token not in ast,'ADAPTIVE_STATUS_UNVERIFIED')
-                  print(ast);return ar.returncode
+                  print(ast,flush=True)
+                  if ar.returncode==0 and shadow_enabled:shadow('scheduled')
+                  return ar.returncode
           try:sys.exit(main())
           except GateStop as e:print('SNAPSHOT_LIGHT_LOADER_'+str(e));sys.exit(1)
           except Exception as e:
