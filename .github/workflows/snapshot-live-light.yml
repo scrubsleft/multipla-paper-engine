@@ -68,7 +68,7 @@ jobs:
                   need(schedule in ('3,13,23,33,43,53 * * * *','15 0 * * *'),'SCHEDULE_SCOPE')
                   stage='capture' if schedule.startswith('3,') else 'finalize'
               elif event=='push':
-                  stage='verify' # publication-triggered offline gate only, no provider or cleanup
+                  stage='finalize' # one-off owner-approved closed-day cleanup on this push only
               else:
                   need(event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY')
                   stage=e['MANUAL_STAGE']
@@ -150,6 +150,16 @@ jobs:
                   env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY','H24_DAY':day}
                   if stage!='capture':env.pop('MOVIODDS_API_KEY',None)
                   code="import sys,runpy;sys.path.insert(0,sys.argv[1]);runpy.run_module('h24',run_name='__main__')"
+                  if event=='push':
+                      need(stage=='finalize' and day=='2026-12-26','ONE_OFF_CLEANUP_SCOPE')
+                      code=("import sys,datetime as dt,os,signal;sys.path.insert(0,sys.argv[1]);import h24 as h;"
+                            "signal.alarm(500);e=os.environ;t=e['PAPER_DATA_TOKEN'];d=dt.date(2026,12,25);"
+                            "s=h.p.GitStore(t);s.private();"
+                            "h.p.need(s.head(h.p.branch(h.legacy_policy()))=='88a338a8ebeea9543145a0c9393c351187d897f8','LEGACY_HEAD_CHANGED');"
+                            "path,expected=h.reserve_cleanup(d,s);"
+                            "r=h.close_day(d,h.CloseStore(t),secrets=(t,));"
+                            "h.p.need(r.get('cleanup_receipt',{}).get('temporary_ref_absent') is True,'CLEANUP_READBACK_FAILED');"
+                            "h.clear_cleanup(s,path,expected);print('SNAPSHOT_H24_CLEANUP_VERIFIED_20261225');print('SNAPSHOT_LIGHT_OPERATION_VERIFIED')")
                   result=subprocess.run([sys.executable,'-I','-B','-c',code,d],cwd=d,env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=520 if stage=='finalize' else 160)
                   statuses=result.stdout.decode('ascii',errors='strict').strip().splitlines()
                   need(statuses and all(re.fullmatch(r'[A-Z0-9_]{1,120}',s) and not any(x and x in s for x in (token,e.get('MOVIODDS_API_KEY'))) for s in statuses),'H24_STATUS_UNVERIFIED')
