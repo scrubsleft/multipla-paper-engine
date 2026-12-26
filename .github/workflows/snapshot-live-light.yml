@@ -48,7 +48,7 @@ jobs:
           EVENT_SCHEDULE: ${{ github.event.schedule }}
           MANUAL_STAGE: ${{ inputs.stage }}
           MANUAL_CONFIRM: ${{ inputs.confirm }}
-          H24_SOURCE_COMMIT: 'ec6679f5194d70a1b872ad4235c7482d8bb4b545'
+          H24_SOURCE_COMMIT: '015310f4d8f69c7505c04385c53ae6f91307239b'
           H24_APPROVAL: 'OWNER_APPROVED_20261226_H24'
           BASE_SOURCE_COMMIT: 'd276862ec0b821b113012f5daa267f9165e92bf4'
           ADAPTIVE_SOURCE_COMMIT: '9a1277d552b64cb8317bf98dfa58f74efc265dc0'
@@ -99,8 +99,8 @@ jobs:
                       ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',hp,'bf169f1cbf58cb95de0ab97677b71374d5c8085e4aa304f2acd65c6339442d1e'),
                       ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
                       ('policy.json','integrations/snapshot-live-light/v1.0/policy.json',bp,'48ca267b380d0ac758c67a8defe9f5f42f95ad3a24fe805f0f7e9327825cb638'),
-                      ('h24.py','integrations/snapshot-context-light/v1.1/h24.py',hp,'ad044610a2a4fcb1ce0cb620edc138837ccd1944e4c2354ec8416ab5a48266df'),
-                      ('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',hp,'c756ea511685b342e2f435f65b89e2e66a5f4f5b2fd1a3df903cb589e1d3853c'),
+                      ('h24.py','integrations/snapshot-context-light/v1.1/h24.py',hp,'83bf761ef385ed470a8194d8d70649630da01a8cba928e62c117c1db7de13e70'),
+                      ('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',hp,'c4c7a1f214abb2554e5d70a97b71396159af6870313ea62a6fe5a30c8e9a45b3'),
                   ]:
                       pinned_file(dst,source,ref,digest)
                   test_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
@@ -117,19 +117,19 @@ jobs:
                       "    assert not t.p.eligible(dict(m,league=league+' U21'),sport)\n"
                       "import test_h24 as h\n"
                       "r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromModule(h))\n"
-                      "assert r.testsRun==35 and r.wasSuccessful() and not r.skipped\n"
+                      "assert r.testsRun==36 and r.wasSuccessful() and not r.skipped\n"
                   )
                   tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
                   need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
-                  print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_35_OK')
+                  print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_36_OK')
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
                   if stage in ('verify','capture'):
                       for source,digest in [
-                          ("integrations/snapshot-context-light/v1.1/schedule-core.mjs", "03cc40934d15314b9fc1a39a4dd6fd12e6ae44b92ffe936534316a356f8d39cd"),
-                          ("integrations/snapshot-context-light/v1.1/schedule-tests.mjs", "9fdc31598b342c0119b1a10af3d794baa223276266e55628aedb7e4010e9d201"),
+                          ("integrations/snapshot-context-light/v1.1/schedule-core.mjs", "3e5d342fa23ad85dc4fb8799fa745f7b7bb80cbfa8c160562cac956a862ad148"),
+                          ("integrations/snapshot-context-light/v1.1/schedule-tests.mjs", "dd84a1c040ee26d44a2a3ee340d1441b9d06b177c2681feb4eb73ae450fc889d"),
                           ("integrations/snapshot-context-light/v1.1/adaptive-context.mjs", "51cf9b5e4ad8318aa00a48e2362978476aa4d94bff381f3fba060b9e5e57ef08"),
                           ("integrations/snapshot-context-light/v1.1/tests.mjs", "6d45495e6dabc424bc2584cf7cd9f67c27e5ff286c9a893b8153d7c1b6281c5d"),
-                          ("integrations/snapshot-context-light/v1.1/native-gate.mjs", "07ec343ada0fd2abb153ede4c4744168482f1de0c7f38aacfad80ebb76da0e2d"),
+                          ("integrations/snapshot-context-light/v1.1/native-gate.mjs", "d4a9639ac7f65f3821f418336d472b418d3e7680e387509305f2119a67452210"),
                           ("integrations/snapshot-context-light/v1.0/context-light.mjs", "afb2c46458a02925d013815d213747f87341fa37ad6163a1909e429e5677e548"),
                           ("integrations/live-time-safe/v1.0/time-safe.mjs", "f78ee10b267ff5c910b9421824cf8709a4c196b765c16d30c23090162eea05c3"),
                           ("integrations/live-rapid-priority/v1.0/priority-rapid.mjs", "5d0818e6c28ba587a19f9a3a5c7bea09a1c0c794468201d630d66508fb43f34d"),
@@ -139,12 +139,12 @@ jobs:
                           corrected={'integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-tests.mjs','integrations/snapshot-context-light/v1.1/native-gate.mjs'}
                           pinned_file(source,source,hp if source in corrected else ap,digest)
                       src='integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs'
-                      pinned_file(src,src,hp,'31574834f7edcb932369132d55ef04661db6b52d5291c50552379c3a88368747')
+                      pinned_file(src,src,hp,'8683dcc12fc38296af07590f5c3ac2317468b88a4e781fc45525cefa7d826f86')
                       gate=subprocess.run(['node','--check',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
                       need(gate.returncode==0,'ADAPTIVE_H24_SYNTAX_FAILED')
                       gate=subprocess.run(['node',str(adaptive/'native-gate.mjs')],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=25)
-                      need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_NATIVE_32_PLUS_34_OK','ADAPTIVE_NATIVE_TESTS_FAILED')
-                      print('SNAPSHOT_ADAPTIVE_NATIVE_32_PLUS_34_OK')
+                      need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_NATIVE_32_PLUS_40_OK','ADAPTIVE_NATIVE_TESTS_FAILED')
+                      print('SNAPSHOT_ADAPTIVE_NATIVE_32_PLUS_40_OK')
                   shadow_enabled=dt.datetime.now(dt.timezone.utc).date().isoformat()=='2026-12-26' and (stage=='capture' or (stage=='verify' and event=='push'))
                   shadow_ready=False
                   if shadow_enabled:
