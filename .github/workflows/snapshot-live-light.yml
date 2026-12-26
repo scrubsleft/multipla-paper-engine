@@ -95,14 +95,14 @@ jobs:
                   bp=e['BASE_SOURCE_COMMIT'];hp=e['H24_SOURCE_COMMIT'];ap=e['ADAPTIVE_SOURCE_COMMIT']
                   # One-off approved candidate validation only. Scheduled capture/finalize keep their previous pins.
                   candidate=(stage=='verify' and event=='push')
-                  cp='3f135d0f597cfb37e966bd181c3b6fe2d877dccc'
+                  cp='ec6679f5194d70a1b872ad4235c7482d8bb4b545'
                   htest=35 if candidate else 19
                   for dst,source,ref,digest in [
                       ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',cp if candidate else bp,'bf169f1cbf58cb95de0ab97677b71374d5c8085e4aa304f2acd65c6339442d1e' if candidate else '36b844efb21310114a91555abc30b807c05a405caba29961154cb6f492ded503'),
                       ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
                       ('policy.json','integrations/snapshot-live-light/v1.0/policy.json',bp,'48ca267b380d0ac758c67a8defe9f5f42f95ad3a24fe805f0f7e9327825cb638'),
                       ('h24.py','integrations/snapshot-context-light/v1.1/h24.py',cp if candidate else hp,'ad044610a2a4fcb1ce0cb620edc138837ccd1944e4c2354ec8416ab5a48266df' if candidate else 'bd71a97378611ff652363166943cc5f43eb07f75a5a0d8b663716a552c1c9a4d'),
-                      ('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',cp if candidate else hp,'570ce908ddd914627113af1aba4041e853a6b463dd93fe447bbb5c84c7062695' if candidate else '16cf4a88431a45b43163614a6bb9c53c05000b7123edbea7afbb13fa3e7b9b2b'),
+                      ('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',cp if candidate else hp,'c756ea511685b342e2f435f65b89e2e66a5f4f5b2fd1a3df903cb589e1d3853c' if candidate else '16cf4a88431a45b43163614a6bb9c53c05000b7123edbea7afbb13fa3e7b9b2b'),
                   ]:
                       pinned_file(dst,source,ref,digest)
                   test_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
