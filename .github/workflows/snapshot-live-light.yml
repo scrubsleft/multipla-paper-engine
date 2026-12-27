@@ -27,7 +27,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pilot:
+    # Owner-requested temporary pause: D1 / rate-limit incident 2026-12-27.
     if: >-
+      false &&
       github.repository == 'scrubsleft/multipla-paper-engine' &&
       github.event.repository.private == false &&
       github.ref == 'refs/heads/main' &&
