@@ -29,7 +29,7 @@ jobs:
   pilot:
     # Owner-requested temporary pause: D1 / rate-limit incident 2026-12-27.
     if: >-
-      false &&
+      github.event_name == 'push' &&
       github.repository == 'scrubsleft/multipla-paper-engine' &&
       github.event.repository.private == false &&
       github.ref == 'refs/heads/main' &&
@@ -45,7 +45,6 @@ jobs:
         shell: bash
         env:
           PAPER_DATA_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
-          MOVIODDS_API_KEY: ${{ secrets.MOVIODDS_API_KEY }}
           EVENT_MODE: ${{ github.event_name }}
           EVENT_SCHEDULE: ${{ github.event.schedule }}
           MANUAL_STAGE: ${{ inputs.stage }}
@@ -73,6 +72,7 @@ jobs:
               need(e.get('GITHUB_ACTIONS')=='true' and e.get('GITHUB_REPOSITORY')=='scrubsleft/multipla-paper-engine' and e.get('GITHUB_ACTOR')=='scrubsleft' and e.get('GITHUB_REF')=='refs/heads/main' and e.get('GITHUB_RUN_ATTEMPT')=='1')
               need(e.get('H24_APPROVAL')=='OWNER_APPROVED_20261226_H24','H24_APPROVAL_REQUIRED')
               event=e.get('EVENT_MODE')
+              need(event=='push','OFFLINE_VERIFY_ONLY')
               if event=='schedule':
                   schedule=e.get('EVENT_SCHEDULE')
                   need(schedule in ('3,13,23,33,43,53 * * * *','15 0 * * *'),'SCHEDULE_SCOPE')
@@ -148,14 +148,16 @@ jobs:
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
                   if stage=='verify':
                       # Native candidate verification without provider calls or active pin changes.
+                      integrated_candidate='7c5b88ff7c7cfb8f62dead2f8ecbd92dad809a3f'
+                      integrated_sources={'integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-tests.mjs','integrations/snapshot-context-light/v1.1/adaptive-context.mjs','integrations/snapshot-context-light/v1.1/tests.mjs','integrations/snapshot-context-light/v1.1/native-gate.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs'}
                       for source,digest in [
-                          ('integrations/snapshot-context-light/v1.1/schedule-core.mjs','743eff275342aa969788b8d1cd20d28c663d382cfa40bcd611e597752d81126a'),
-                          ('integrations/snapshot-context-light/v1.1/schedule-tests.mjs','375691194cc1aeb13b443ab0f629121d0745c84ba1974ed9ee95cd061ac890ff'),
-                          ('integrations/snapshot-context-light/v1.1/adaptive-context.mjs','3ba5858c0af67aa9d6aed29fcbe5bd192c647bf34b7d08b08309968230d0a54d'),
-                          ('integrations/snapshot-context-light/v1.1/tests.mjs','354ca9d694eb93e7cb1cf436f01335ea82b9c9c8344e3cef387a5e3bb19417e0'),
-                          ('integrations/snapshot-context-light/v1.1/native-gate.mjs','ad29929b30138f217173d107aba3da4411415732a51645b29d8727bec8551d4f'),
+                          ('integrations/snapshot-context-light/v1.1/schedule-core.mjs','d23b28362f60c560ab6f60e57fdbe137a8cce4d5f77dac1c700468d7593ca881'),
+                          ('integrations/snapshot-context-light/v1.1/schedule-tests.mjs','ba434642bd9cae87c887f86066892f4dc9bf354f966f4a28cd8a5b7f68a18cc1'),
+                          ('integrations/snapshot-context-light/v1.1/adaptive-context.mjs','81c7acbea58d2ffe4cc577f1ea0683ae45d392a6e4c52e4f98c969c4c0e934f4'),
+                          ('integrations/snapshot-context-light/v1.1/tests.mjs','584edb037d9df884f2d448373f7cd61fc8d3c29e22361e2350399a39272277bf'),
+                          ('integrations/snapshot-context-light/v1.1/native-gate.mjs','d48258660892cef75e888b671f88c42db5a38d6c9a20909d2b14ca9cdfd010bd'),
                           ('integrations/snapshot-context-light/v1.0/context-light.mjs','1da503a47493c2d2b00de24953c01fd33edb6e8357512cddfc23c77eceebc0d9'),
-                          ('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','a86019dcfaf382e0c9f3e366c67907c06906d6c1953526475146c16e457d44d4'),
+                          ('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','31b6c406ae56677d7e45c8bda59fd9d09e3de3fed7e6b4244ea3609737f53ae7'),
                           ('integrations/live-time-safe/v1.0/time-safe.mjs','f78ee10b267ff5c910b9421824cf8709a4c196b765c16d30c23090162eea05c3'),
                           ('integrations/live-rapid-priority/v1.0/priority-rapid.mjs','c60071e83b9266b0465c69e1143402d7946b26511de3191fdafa97f0ecd2d01f'),
                           ('integrations/moviodds-fast/worker-v3.1.mjs','f316eba82c49bd9980a9b58a2cd9a7eb4999f457adebbb211bb957c1281fcad5'),
@@ -166,7 +168,7 @@ jobs:
                           ('integrations/live-audit-010/controls.mjs','2dc1312363ace4bc75d9b9b50e7e32e87f50a84c7ddd743b99b6d96caa83fd1f'),
                           ('integrations/live-fast-check/checks.mjs','f3f4235d4806752780dcabb0039a3ae800fbdc762918fc7750f268f4e241beb6'),
                       ]:
-                          pinned_file(source,source,readiness_candidate,digest)
+                          pinned_file(source,source,integrated_candidate if source in integrated_sources else readiness_candidate,digest)
                       for source,ref,digest in [
                           ('data/live/snapshot_context_light/2026-12-27/slots/1603.json','c1290a7eb827db6a97690bcebc219b79f448900c','230ea087c91409d266b5ffb13689c65960d50c8039e395bec7a1f9949648474e'),
                           ('data/live/snapshot_context_light/2026-12-27/completion-20261227t161405647z.json','c1290a7eb827db6a97690bcebc219b79f448900c','206f80161ba8bf6d69942eeb1aa81d80bafeacfc003730b7d090c45bb3f5ba6d'),
@@ -180,8 +182,8 @@ jobs:
                       need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK','READINESS_TRANSPORT_TESTS_FAILED')
                       print('SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK')
                       gate=subprocess.run(['node',str(adaptive/'native-gate.mjs'),d],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=30)
-                      need(gate.returncode==0 and gate.stdout.strip().splitlines()==[b'SNAPSHOT_H24_READINESS_NATIVE_183_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_54_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK'],'READINESS_NATIVE_TESTS_FAILED')
-                      print('SNAPSHOT_H24_READINESS_NATIVE_183_OK')
+                      need(gate.returncode==0 and gate.stdout.strip().splitlines()==[b'SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_210_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_54_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK'],'READINESS_NATIVE_TESTS_FAILED')
+                      print('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_210_OK')
                       print('SNAPSHOT_LIVE_READINESS_NATIVE_54_OK')
                       print('SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK')
                   elif stage=='capture':
