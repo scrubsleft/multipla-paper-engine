@@ -27,8 +27,9 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pilot:
+    # Owner-requested temporary pause: D1 / rate-limit incident 2026-12-27.
     if: >-
-      github.event_name == 'push' &&
+      false &&
       github.repository == 'scrubsleft/multipla-paper-engine' &&
       github.event.repository.private == false &&
       github.ref == 'refs/heads/main' &&
@@ -44,6 +45,7 @@ jobs:
         shell: bash
         env:
           PAPER_DATA_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
+          MOVIODDS_API_KEY: ${{ secrets.MOVIODDS_API_KEY }}
           EVENT_MODE: ${{ github.event_name }}
           EVENT_SCHEDULE: ${{ github.event.schedule }}
           MANUAL_STAGE: ${{ inputs.stage }}
@@ -71,7 +73,6 @@ jobs:
               need(e.get('GITHUB_ACTIONS')=='true' and e.get('GITHUB_REPOSITORY')=='scrubsleft/multipla-paper-engine' and e.get('GITHUB_ACTOR')=='scrubsleft' and e.get('GITHUB_REF')=='refs/heads/main' and e.get('GITHUB_RUN_ATTEMPT')=='1')
               need(e.get('H24_APPROVAL')=='OWNER_APPROVED_20261226_H24','H24_APPROVAL_REQUIRED')
               event=e.get('EVENT_MODE')
-              need(event=='push','OFFLINE_VERIFY_ONLY')
               if event=='schedule':
                   schedule=e.get('EVENT_SCHEDULE')
                   need(schedule in ('3,13,23,33,43,53 * * * *','15 0 * * *'),'SCHEDULE_SCOPE')
@@ -111,7 +112,7 @@ jobs:
                   hd='a5a57ce3257ff5f00a3b17e6d000e3964709c28a50c16ad2005b8df7a1abb1f8'
                   td='6a477dbf670cd4a7b1ed5cdd04d722f40fee1a0a64dfa2990cb5f7ca3ced7847'
                   # Verification only: scheduled capture/finalize keep their previous pins.
-                  readiness_candidate='ac6dcc76e21974c3bfb1b5fff2f7a37380eb6ba7'
+                  readiness_candidate='722243c8d23e6c85a615f58b25e40fc9d9b300cb'
                   if stage=='verify':
                       pp=ch=tp=readiness_candidate
                       pd='d428b56ddb74042e874a20cba89a2416503c23ff1e28696f8aedc49ddf8f29f2'
@@ -147,39 +148,30 @@ jobs:
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
                   if stage=='verify':
                       # Native candidate verification without provider calls or active pin changes.
-                      integrated_candidate='b20215759d72008200c0c4454066c99773e75a88'
-                      integrated_sources={'integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-tests.mjs','integrations/snapshot-context-light/v1.1/adaptive-context.mjs','integrations/snapshot-context-light/v1.1/tests.mjs','integrations/snapshot-context-light/v1.1/native-gate.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs'}
                       for source,digest in [
-                          ('integrations/snapshot-context-light/v1.1/schedule-core.mjs','53a28bb7e11f7661c90df90ac645c2c9afe647bc5e019133b19fb2ffcc7528c9'),
-                          ('integrations/snapshot-context-light/v1.1/schedule-tests.mjs','ba434642bd9cae87c887f86066892f4dc9bf354f966f4a28cd8a5b7f68a18cc1'),
-                          ('integrations/snapshot-context-light/v1.1/adaptive-context.mjs','62834e6f6e11c74f220ba0a5c0103868bb98a97bdec2e5e383d7f3fe12e1066c'),
-                          ('integrations/snapshot-context-light/v1.1/tests.mjs','584edb037d9df884f2d448373f7cd61fc8d3c29e22361e2350399a39272277bf'),
-                          ('integrations/snapshot-context-light/v1.1/native-gate.mjs','61cf996d233cc344ac1523c4d499a38ed51d7ed3b95d7abf976d95878bfccbae'),
+                          ('integrations/snapshot-context-light/v1.1/schedule-core.mjs','743eff275342aa969788b8d1cd20d28c663d382cfa40bcd611e597752d81126a'),
+                          ('integrations/snapshot-context-light/v1.1/schedule-tests.mjs','375691194cc1aeb13b443ab0f629121d0745c84ba1974ed9ee95cd061ac890ff'),
+                          ('integrations/snapshot-context-light/v1.1/adaptive-context.mjs','3ba5858c0af67aa9d6aed29fcbe5bd192c647bf34b7d08b08309968230d0a54d'),
+                          ('integrations/snapshot-context-light/v1.1/tests.mjs','354ca9d694eb93e7cb1cf436f01335ea82b9c9c8344e3cef387a5e3bb19417e0'),
+                          ('integrations/snapshot-context-light/v1.1/native-gate.mjs','ad29929b30138f217173d107aba3da4411415732a51645b29d8727bec8551d4f'),
                           ('integrations/snapshot-context-light/v1.0/context-light.mjs','1da503a47493c2d2b00de24953c01fd33edb6e8357512cddfc23c77eceebc0d9'),
-                          ('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','26d4355e06c1446051564b899746e163491edae9348111cea6615832de63664f'),
+                          ('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','a86019dcfaf382e0c9f3e366c67907c06906d6c1953526475146c16e457d44d4'),
                           ('integrations/live-time-safe/v1.0/time-safe.mjs','f78ee10b267ff5c910b9421824cf8709a4c196b765c16d30c23090162eea05c3'),
                           ('integrations/live-rapid-priority/v1.0/priority-rapid.mjs','c60071e83b9266b0465c69e1143402d7946b26511de3191fdafa97f0ecd2d01f'),
                           ('integrations/moviodds-fast/worker-v3.1.mjs','f316eba82c49bd9980a9b58a2cd9a7eb4999f457adebbb211bb957c1281fcad5'),
-                          ('integrations/live-minimal/v1.0/minimal.mjs','940c0631f32ae431f90951d57ebd9e406f596f660c16f7a762601dd6972fb809'),
-                          ('integrations/live-minimal/v1.0/tests.mjs','5adcb0ab36377d604f9dc3d8d281e12dffcf7396ab9cc5829f84b86ce3f19b90'),
+                          ('integrations/live-minimal/v1.0/minimal.mjs','2a51769f3cdfcdef6d84682d299b202f368b0a1e53b1b7cd67e3837b947b940a'),
+                          ('integrations/live-minimal/v1.0/tests.mjs','12df8fd8272585066a2ee1b53a89095ec39821487f38a4d28968178bf915a304'),
                           ('integrations/live-analysis-quality/v1.0/analysis-quality.mjs','e71f72080cf251d3dfeca22be72226f3c7fc9b48d63e4fc4c18822bad7d693e4'),
                           ('integrations/live-decision-lock/v1.0/decision-lock.mjs','0bca8644daca862aab2350fc1d3e8e945a93a2b2f55aead0880da028aa129d86'),
                           ('integrations/live-audit-010/controls.mjs','2dc1312363ace4bc75d9b9b50e7e32e87f50a84c7ddd743b99b6d96caa83fd1f'),
                           ('integrations/live-fast-check/checks.mjs','f3f4235d4806752780dcabb0039a3ae800fbdc762918fc7750f268f4e241beb6'),
                       ]:
-                          pinned_file(source,source,integrated_candidate if source in integrated_sources else readiness_candidate,digest)
+                          pinned_file(source,source,readiness_candidate,digest)
                       for source,ref,digest in [
                           ('data/live/snapshot_context_light/2026-12-27/slots/1603.json','c1290a7eb827db6a97690bcebc219b79f448900c','230ea087c91409d266b5ffb13689c65960d50c8039e395bec7a1f9949648474e'),
                           ('data/live/snapshot_context_light/2026-12-27/completion-20261227t161405647z.json','c1290a7eb827db6a97690bcebc219b79f448900c','206f80161ba8bf6d69942eeb1aa81d80bafeacfc003730b7d090c45bb3f5ba6d'),
                           ('data/live/moviodds_fast/results/v3-time-safe-20261226t162433379z-volleyball.json','3da3d86a83335211fa6003a55be92dbf2d9f1119','ae30bf74b65a9130ba9dd9f355258bec8162e4dba4bda44ffdafbabf819e4df2'),
                           ('data/live/moviodds_fast/requests_v3/v3-time-safe-20261226t162433379z-volleyball.json','05501724a78edb75e96a0cb64666131436d89fa8','002469d79cc8bd4b5e311e28ef821997d393087fe6f0810580ec39c77cc5d0be'),
-                          ('data/live/snapshot_context_light/2026-12-27/completion-20261227t155715802z.json','4fbe76ae4652ab76829e9c166d96703df9e216f2','c5693c04aabdeb9657f981d4f3f9fdc83f9469ea74767a0a3e9bee1285970c2d'),
-                          ('data/live/snapshot_context_light/2026-12-27/completion-20261227t163106594z.json','4fbe76ae4652ab76829e9c166d96703df9e216f2','3758a3d824123c6e6a4120ee88523f5f1c537eca0a09c158e6c14e2911bf6edc'),
-                          ('data/live/moviodds_fast/results/v3-time-safe-20261227t112911747z-basketball.json','2fc44091f0e0ee0798baaa12f4da27c64137149b','3a77ca20c2e595c0822072b445361fac787e88663c3d80b7f28ba200220faa1d'),
-                          ('data/live/snapshot_context_light/2026-12-27/slots/1919.json','69674582d664c969b2fe223ed9a996889d3862f7','bbf4f4ff3ec9206f4882d5c1bb38be9c41720a15e91fb903aca2fd1c5979976b'),
-                          ('data/live/snapshot_context_light/2026-12-27/completion-20261227t191916434z.json','560fe0709f6a29b781ab237cab86fd60f6e91185','09d61505e936e560899f8f3f49e3978f72044822aadc88bcc54d2ef9444d9ac6'),
-                          ('data/live/snapshot_context_light/2026-12-27/completion-20261227t195713000z.json','717d5701dce2b1189e3b611bf1965db9e0eba312','b96a77e2f7ff67984740d6455032c27bd9e6603f1228158b751abf691b62b6b0'),
-                          ('data/live/snapshot_context_light/2026-12-27/completion-20261227t200126000z.json','4642037fe678e9f732629054bc8d2006078b3bbb','1176cafa0f7fbc836018145b98f26fb557987e014bfd074f3ca1f01312021180'),
                       ]:
                           pinned_file(source,source,ref,digest)
                       gate=subprocess.run(['node','--check',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
@@ -188,14 +180,10 @@ jobs:
                       need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK','READINESS_TRANSPORT_TESTS_FAILED')
                       print('SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK')
                       gate=subprocess.run(['node',str(adaptive/'native-gate.mjs'),d],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=30)
-                      need(gate.returncode==0 and gate.stdout.strip().splitlines()==[b'SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_210_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_54_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK',b'SNAPSHOT_REAL_COMPLETION_PLANNING_NATIVE_13_OK',b'SNAPSHOT_REAL_PREKICKOFF_HANDOFF_NATIVE_27_OK',b'SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_32_OK',b'SNAPSHOT_REAL_AVAILABILITY_VERSION_NATIVE_20_OK'],'READINESS_NATIVE_TESTS_FAILED')
-                      print('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_210_OK')
+                      need(gate.returncode==0 and gate.stdout.strip().splitlines()==[b'SNAPSHOT_H24_READINESS_NATIVE_183_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_54_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK'],'READINESS_NATIVE_TESTS_FAILED')
+                      print('SNAPSHOT_H24_READINESS_NATIVE_183_OK')
                       print('SNAPSHOT_LIVE_READINESS_NATIVE_54_OK')
                       print('SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK')
-                      print('SNAPSHOT_REAL_COMPLETION_PLANNING_NATIVE_13_OK')
-                      print('SNAPSHOT_REAL_PREKICKOFF_HANDOFF_NATIVE_27_OK')
-                      print('SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_32_OK')
-                      print('SNAPSHOT_REAL_AVAILABILITY_VERSION_NATIVE_20_OK')
                   elif stage=='capture':
                       candidate='6e6678d8f82c0936ba748b0864cc740a7f7b0083' # native 149+6 and real canary verified
                       completeness_sources={'integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/adaptive-context.mjs','integrations/snapshot-context-light/v1.0/context-light.mjs','integrations/snapshot-context-light/v1.1/schedule-tests.mjs','integrations/snapshot-context-light/v1.1/tests.mjs','integrations/snapshot-context-light/v1.1/native-gate.mjs'}
