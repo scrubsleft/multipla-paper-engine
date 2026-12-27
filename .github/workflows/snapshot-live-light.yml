@@ -164,6 +164,26 @@ jobs:
                       gate=subprocess.run(['node',str(adaptive/'native-gate.mjs')],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=25)
                       need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_NATIVE_51_PLUS_66_OK','ADAPTIVE_NATIVE_TESTS_FAILED')
                       print('SNAPSHOT_ADAPTIVE_NATIVE_51_PLUS_66_OK')
+                  # Owner-approved candidate gate: VERIFY ONLY; existing capture/finalize pins stay unchanged.
+                  if stage=='verify':
+                      candidate='6e6678d8f82c0936ba748b0864cc740a7f7b0083'
+                      for source,digest in [
+                          ('integrations/snapshot-context-light/v1.1/schedule-core.mjs','ca7b00b708cd5ee253a6e602f4a2a7e55b96292e854eed14e1763e8edadda2c6'),
+                          ('integrations/snapshot-context-light/v1.1/schedule-tests.mjs','73c0282f3338d1dd0871421ac780cebd3ab92ba55869186ee2a5a638d12275d9'),
+                          ('integrations/snapshot-context-light/v1.1/adaptive-context.mjs','3bb563bb30c856f38176cf45155f35c33e54e31db6c7d242002d6862467c189a'),
+                          ('integrations/snapshot-context-light/v1.1/tests.mjs','ac6509b0ede12d607cafdbd502678913786861c8efa8b32f1548cdd4d2474bf5'),
+                          ('integrations/snapshot-context-light/v1.1/native-gate.mjs','f01265685a567afdb2a3563bd8f5e05de50b4c01bea6c8a00e3a385bbe2f2cac'),
+                          ('integrations/snapshot-context-light/v1.0/context-light.mjs','5fe63e780751cd4c7c8b8ee9f1468f8e9f654fda6558313bfe7804daf87e4379'),
+                          ('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','decd07ffa3ebf0fdea62a12bf7287e8d764f0b81a339322bdbd649a81211b001'),
+                      ]:
+                          pinned_file(source,source,candidate,digest)
+                      checked=subprocess.run(['node','--check',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
+                      need(checked.returncode==0,'COMPLETENESS_CANDIDATE_SYNTAX_FAILED')
+                      tested=subprocess.run(['node',str(adaptive/'scheduled-context-h24.mjs'),'--selftest-transport'],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
+                      need(tested.returncode==0 and tested.stdout.strip()==b'SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK','COMPLETENESS_CANDIDATE_TRANSPORT_FAILED')
+                      tested=subprocess.run(['node',str(adaptive/'native-gate.mjs')],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=30)
+                      need(tested.returncode==0 and tested.stdout.strip().splitlines()==[b'SNAPSHOT_ADAPTIVE_NATIVE_51_PLUS_66_OK',b'SNAPSHOT_COMPLETENESS_NATIVE_32_OK'],'COMPLETENESS_CANDIDATE_NATIVE_FAILED')
+                      print('SNAPSHOT_COMPLETENESS_CANDIDATE_NATIVE_149_PLUS_6_OK',flush=True)
                   shadow_enabled=dt.datetime.now(dt.timezone.utc).date().isoformat()=='2026-12-26' and (stage=='capture' or (stage=='verify' and event=='push'))
                   shadow_ready=False
                   if shadow_enabled:
