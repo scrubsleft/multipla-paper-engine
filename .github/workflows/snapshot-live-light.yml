@@ -102,11 +102,10 @@ jobs:
                   bp=e['BASE_SOURCE_COMMIT'];hp=e['H24_SOURCE_COMMIT'];ap=e['ADAPTIVE_SOURCE_COMMIT']
                   rp=e['H24_REPAIR_SOURCE_COMMIT'] # verified repair active
                   cp=e['H24_CATALOG_SOURCE_COMMIT'] # catalog preflight verified
-                  publication_candidate=stage=='verify' # offline only until native gate passes
-                  pp=e['H24_PUBLICATION_SOURCE_COMMIT'] if publication_candidate else rp
-                  tp=pp if publication_candidate else cp
-                  pd='a7733d2c729ce3cfe7a8ff67a9774623d975289b11385f7b11f35176b84bdd2b' if publication_candidate else 'dfe3ca716e5d56c3d8806bd785982fb14f46119084ca8f995e11d7becb763f35'
-                  td='1f86c623223ad0457c1b7ad6699b67740d0022f92bc581f3c04a83c8607505f5' if publication_candidate else 'd14520789088bcafbb845d41bdde5866ab1bf4faa1edc52539dd8608deb908b7'
+                  pp=e['H24_PUBLICATION_SOURCE_COMMIT'] # offline gate 52059166611 passed
+                  tp=pp
+                  pd='a7733d2c729ce3cfe7a8ff67a9774623d975289b11385f7b11f35176b84bdd2b'
+                  td='1f86c623223ad0457c1b7ad6699b67740d0022f92bc581f3c04a83c8607505f5'
                   for dst,source,ref,digest in [
                       ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',pp,pd),
                       ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
@@ -129,11 +128,11 @@ jobs:
                       "    assert not t.p.eligible(dict(m,league=league+' U21'),sport)\n"
                       "import test_h24 as h\n"
                       "r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromModule(h))\n"
-                      f"assert r.testsRun=={49 if publication_candidate else 40} and r.wasSuccessful() and not r.skipped\n"
+                      "assert r.testsRun==49 and r.wasSuccessful() and not r.skipped\n"
                   )
                   tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
                   need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
-                  print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_'+str(49 if publication_candidate else 40)+'_OK')
+                  print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_49_OK')
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
                   if stage in ('verify','capture'):
                       for source,digest in [
