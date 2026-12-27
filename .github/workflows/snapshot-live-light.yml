@@ -98,14 +98,13 @@ jobs:
                       need(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==f['sha'],'PRIVATE_SOURCE_BLOB')
                       out=pathlib.Path(d,filename);out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(raw)
                   bp=e['BASE_SOURCE_COMMIT'];hp=e['H24_SOURCE_COMMIT'];ap=e['ADAPTIVE_SOURCE_COMMIT']
-                  repair=stage=='verify' # candidate preflight only; scheduled pins unchanged
-                  rp=e['H24_REPAIR_SOURCE_COMMIT'] if repair else hp
+                  rp=e['H24_REPAIR_SOURCE_COMMIT'] # offline preflight passed, repair active in all stages
                   for dst,source,ref,digest in [
-                      ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',rp,'dfe3ca716e5d56c3d8806bd785982fb14f46119084ca8f995e11d7becb763f35' if repair else 'bf169f1cbf58cb95de0ab97677b71374d5c8085e4aa304f2acd65c6339442d1e'),
+                      ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',rp,'dfe3ca716e5d56c3d8806bd785982fb14f46119084ca8f995e11d7becb763f35'),
                       ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
                       ('policy.json','integrations/snapshot-live-light/v1.0/policy.json',bp,'48ca267b380d0ac758c67a8defe9f5f42f95ad3a24fe805f0f7e9327825cb638'),
                       ('h24.py','integrations/snapshot-context-light/v1.1/h24.py',hp,'83bf761ef385ed470a8194d8d70649630da01a8cba928e62c117c1db7de13e70'),
-                      ('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',rp,'025a74d52e9bdf64ef8757c63a9c7aaf709d0356f01bf637b010691887e90d78' if repair else 'c4c7a1f214abb2554e5d70a97b71396159af6870313ea62a6fe5a30c8e9a45b3'),
+                      ('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',rp,'025a74d52e9bdf64ef8757c63a9c7aaf709d0356f01bf637b010691887e90d78'),
                   ]:
                       pinned_file(dst,source,ref,digest)
                   test_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
@@ -122,11 +121,11 @@ jobs:
                       "    assert not t.p.eligible(dict(m,league=league+' U21'),sport)\n"
                       "import test_h24 as h\n"
                       "r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromModule(h))\n"
-                      f"assert r.testsRun=={39 if repair else 36} and r.wasSuccessful() and not r.skipped\n"
+                      "assert r.testsRun==39 and r.wasSuccessful() and not r.skipped\n"
                   )
                   tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
                   need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
-                  print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_39_OK' if repair else 'SNAPSHOT_NATIVE_49_PLUS_3_PLUS_36_OK')
+                  print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_39_OK')
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
                   if stage in ('verify','capture'):
                       for source,digest in [
@@ -146,13 +145,12 @@ jobs:
                           starter_context_sources={'integrations/snapshot-context-light/v1.1/adaptive-context.mjs','integrations/snapshot-context-light/v1.1/tests.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-tests.mjs','integrations/snapshot-context-light/v1.1/native-gate.mjs','integrations/live-rapid-priority/v1.0/priority-rapid.mjs'}
                           pinned_file(source,source,e['STARTER_CONTEXT_SOURCE_COMMIT'] if source in starter_context_sources else e['HISTORY_SOURCE_COMMIT'] if source in history_sources else hp if source in corrected else ap,digest)
                       src='integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs'
-                      pinned_file(src,src,e['H24_REPAIR_SOURCE_COMMIT'] if repair else e['STARTER_CONTEXT_SOURCE_COMMIT'],'90cb17fbfc694ad4a6430f7afdb6ba8b2c364e83db643c807143a5be12580ada' if repair else 'b13b207e22997da88edd0b836ee85e3c68fc01ebac50e32cfa8c1f4b91c51fe5')
+                      pinned_file(src,src,rp,'90cb17fbfc694ad4a6430f7afdb6ba8b2c364e83db643c807143a5be12580ada')
                       gate=subprocess.run(['node','--check',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
                       need(gate.returncode==0,'ADAPTIVE_H24_SYNTAX_FAILED')
-                      if repair:
-                          gate=subprocess.run(['node',str(adaptive/'scheduled-context-h24.mjs'),'--selftest-transport'],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
-                          need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK','ADAPTIVE_TRANSPORT_TESTS_FAILED')
-                          print('SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK')
+                      gate=subprocess.run(['node',str(adaptive/'scheduled-context-h24.mjs'),'--selftest-transport'],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
+                      need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK','ADAPTIVE_TRANSPORT_TESTS_FAILED')
+                      print('SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK')
                       gate=subprocess.run(['node',str(adaptive/'native-gate.mjs')],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=25)
                       need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_NATIVE_51_PLUS_66_OK','ADAPTIVE_NATIVE_TESTS_FAILED')
                       print('SNAPSHOT_ADAPTIVE_NATIVE_51_PLUS_66_OK')
