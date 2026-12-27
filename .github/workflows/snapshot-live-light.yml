@@ -103,13 +103,12 @@ jobs:
                   bp=e['BASE_SOURCE_COMMIT'];hp=e['H24_SOURCE_COMMIT'];ap=e['ADAPTIVE_SOURCE_COMMIT']
                   rp=e['H24_REPAIR_SOURCE_COMMIT'] # verified repair active
                   cp=e['H24_CATALOG_SOURCE_COMMIT'] # catalog preflight verified
-                  autonomous_candidate=stage=='verify' # native gate only until activation
-                  pp=e['H24_AUTONOMOUS_CATALOG_SOURCE_COMMIT'] if autonomous_candidate else e['H24_PUBLICATION_SOURCE_COMMIT']
+                  pp=e['H24_AUTONOMOUS_CATALOG_SOURCE_COMMIT'] # offline gate 52061053289 passed
                   tp=pp
-                  ch=pp if autonomous_candidate else cp
-                  pd='537e5a0f8e957a02aad5d2480ad10197a4a90fec90bbdfd0d54049a510c55054' if autonomous_candidate else 'a7733d2c729ce3cfe7a8ff67a9774623d975289b11385f7b11f35176b84bdd2b'
-                  hd='a5a57ce3257ff5f00a3b17e6d000e3964709c28a50c16ad2005b8df7a1abb1f8' if autonomous_candidate else '3ea9d8a63280b2c4f9ef14fd3bd5dbf795ad6428afb7381494cda9066333a370'
-                  td='6a477dbf670cd4a7b1ed5cdd04d722f40fee1a0a64dfa2990cb5f7ca3ced7847' if autonomous_candidate else '1f86c623223ad0457c1b7ad6699b67740d0022f92bc581f3c04a83c8607505f5'
+                  ch=pp
+                  pd='537e5a0f8e957a02aad5d2480ad10197a4a90fec90bbdfd0d54049a510c55054'
+                  hd='a5a57ce3257ff5f00a3b17e6d000e3964709c28a50c16ad2005b8df7a1abb1f8'
+                  td='6a477dbf670cd4a7b1ed5cdd04d722f40fee1a0a64dfa2990cb5f7ca3ced7847'
                   for dst,source,ref,digest in [
                       ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',pp,pd),
                       ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
@@ -132,11 +131,11 @@ jobs:
                       "    assert not t.p.eligible(dict(m,league=league+' U21'),sport)\n"
                       "import test_h24 as h\n"
                       "r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromModule(h))\n"
-                      f"assert r.testsRun=={59 if autonomous_candidate else 49} and r.wasSuccessful() and not r.skipped\n"
+                      "assert r.testsRun==59 and r.wasSuccessful() and not r.skipped\n"
                   )
                   tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
                   need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
-                  print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_'+str(59 if autonomous_candidate else 49)+'_OK')
+                  print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_59_OK')
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
                   if stage in ('verify','capture'):
                       for source,digest in [
