@@ -79,6 +79,8 @@ jobs:
                   if anchor.date()!=at.date():return None
                   slot_start=anchor.replace(minute=anchor.minute//10*10+3,second=0,microsecond=0)
                   if not (dt.datetime(2026,12,28,16,43,tzinfo=dt.timezone.utc)<=slot_start<dt.datetime(2026,12,30,0,0,tzinfo=dt.timezone.utc)):return None
+                  # Owner-authorized real capacity acceptance in one existing slot only.
+                  if event=='push' and slot_start==dt.datetime(2026,12,28,18,23,tzinfo=dt.timezone.utc):return '1823'
                   if event=='schedule' and e.get('EVENT_SCHEDULE')=='3,13,23,33,43,53 * * * *':return slot_start.strftime('%H%M')
                   if event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY' and e.get('MANUAL_STAGE')=='capture':return slot_start.strftime('%H%M')
                   return None
@@ -89,7 +91,7 @@ jobs:
                   need(schedule in ('3,13,23,33,43,53 * * * *','15 0 * * *'),'SCHEDULE_SCOPE')
                   stage='capture' if schedule.startswith('3,') else 'finalize'
               elif event=='push':
-                  stage='verify' # publication-triggered offline gate only, no provider or cleanup
+                  stage='capture' if trial_slot=='1823' else 'verify' # single dated acceptance; otherwise offline only
               else:
                   need(event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY')
                   stage=e['MANUAL_STAGE']
