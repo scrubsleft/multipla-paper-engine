@@ -186,9 +186,9 @@ jobs:
                   unicode_client_ref='bf9484da788276fb8abb081706af1cf8a1171536'
                   if recovery_candidate:
                       traffic_count=252
-                  # Verified pair review: offline candidate only; capture remains synchronized.
+                  # Exact reviewed pairs native-verified in run 52309785260; no scope expansion or Worker change.
                   pair_review_ref='8e5989b7e4f74ca2c423d62a02c84b063fccc86b'
-                  if stage=='verify':
+                  if recovery_candidate:
                       ch=tp=pair_review_ref
                       hd='6e54987ea199f6781d75ad80af71b0f2cff240bdefd085dbbe99cb73c21f0f23'
                       td='c8b9e41e54b3155e50ada47ed7e2f220f8fe7cb72879943ff47ee24b4fbfe13d'
@@ -425,6 +425,7 @@ jobs:
                       print('SNAPSHOT_H24_PRODUCTION_RELEASE_PAPER_ONLY',flush=True)
                       print('SNAPSHOT_H24_RESIDUAL_CATALOG_PERIOD_RELEASE',flush=True)
                       print('SNAPSHOT_H24_UNICODE_CLIENT_SYNCHRONIZED',flush=True)
+                      print('SNAPSHOT_H24_EXACT_PAIR_REVIEW_RELEASE',flush=True)
                   if stage!='capture':env.pop('MOVIODDS_API_KEY',None)
                   code="import sys,runpy;sys.path.insert(0,sys.argv[1]);runpy.run_module('h24',run_name='__main__')"
                   result=subprocess.run([sys.executable,'-I','-B','-c',code,d],cwd=d,env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=520 if stage=='finalize' else 160)
