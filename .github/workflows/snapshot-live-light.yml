@@ -194,11 +194,11 @@ jobs:
                       td='c8b9e41e54b3155e50ada47ed7e2f220f8fe7cb72879943ff47ee24b4fbfe13d'
                       h24_test_count=110
                   # Versioned competition registry candidate: verify only.
-                  registry_candidate_ref='646cc22627f89e9a45b5f5400b32646c300dd45d'
+                  registry_candidate_ref='c74ba384ca8650f3b271b05e91ee05a688fd3214'
                   if stage=='verify':
                       ch=tp=registry_candidate_ref
-                      hd='38c1a041fe31c15ecf01859f468ffe7aacf94518f75319a51652886337904ace'
-                      td='8b6fe8c0e89e8cd400c10015770583e88bb90a852de7a67692739d1c30cac939'
+                      hd='63c561bf365d7d6546cf8157ed27eb985c18e0516db82f94f8a8a2cec0fafa9b'
+                      td='c0f4cbc98c93d2ec73a041569ecb2eebad06e1cba76d4f478e4cd19be02432b2'
                       h24_test_count=116
                       pinned_file('competition-registry.json','integrations/snapshot-context-light/v1.1/competition-registry.json',registry_candidate_ref,'9038f36f5495ec60aa595ac9e7c0a2f10762fcfa68af08651fd253b84674a970')
                   for dst,source,ref,digest in [
@@ -227,6 +227,41 @@ jobs:
                       "for test,_ in r.failures+r.errors: print(\"H24_TEST_FAILED_\"+test._testMethodName.upper())\n"
                       "assert r.testsRun=="+str(h24_test_count)+" and r.wasSuccessful() and not r.skipped\n"
                   )
+                  if stage=='verify':
+                      # Compare the new classifier with the previously active
+                      # classifier using exact archived discovery identities.
+                      for slot,ref,digest in [
+                          ('1313','1ca1ca547fce19a3ded930c7af802969a4deea76','876dce0446a2b01d95005db634ba7b4ede5519f123ca5c82ebf1d64d389d5eee'),
+                          ('1333','27ad6bfffe95d54d2e4b1505a3967f7a25652440','ca07372b3583a0e4bcf71ecabe375bc0fec81201a3f595605a2d4338ffc05f90'),
+                          ('1353','30a664a9d65cd2c83b2aaafd6ce4bf503d1ec3c7','9db38921febf87ea49c92ac2fc8e411cb0f86c7c4c0d9426b6c3a819395a4e86'),
+                      ]:
+                          pinned_file('catalog-replay-'+slot+'.json','slots/'+slot+'/report.json',ref,digest)
+                      test_code+=(
+                          "import pathlib\n"
+                          "h.configure(h.DYNAMIC_START);h.seed_catalog_registry()\n"
+                          "for slot in ('1313','1333','1353'):\n"
+                          "    j=h.p.strict(pathlib.Path(sys.argv[1],'catalog-replay-'+slot+'.json').read_bytes())\n"
+                          "    obs={str(r['id']):r for b in j['boards'] for r in b.get('observations',[])}\n"
+                          "    obs.update({str(r['id']):r for r in j.get('provisional_observations',[])})\n"
+                          "    n=known=review=excluded=0\n"
+                          "    for q in j['discovery']:\n"
+                          "        rows=[]\n"
+                          "        for state,key in (('KNOWN','known_live'),('REVIEW','review_scope'),('EXCLUDED','reviewed_out_of_scope')):\n"
+                          "            for r in q.get(key,[]):\n"
+                          "                m=dict(r,in_play=True);o=obs.get(str(r['id']),{})\n"
+                          "                if o.get('kickoff_utc'):m['kickoff_utc']=o['kickoff_utc']\n"
+                          "                old=h.catalog_classification_legacy(m,q['sport'])[0];new=h.catalog_classification(m,q['sport'])[0]\n"
+                          "                assert (old!='KNOWN' or new=='KNOWN') and (old!='EXCLUDED' or new=='EXCLUDED')\n"
+                          "                assert (state!='KNOWN' or new=='KNOWN') and (state!='EXCLUDED' or new=='EXCLUDED')\n"
+                          "                n+=1;rows.append(m)\n"
+                          "        plan=h.catalog_plan({'matches':rows},q['sport'],q['captured_utc'],q['body_sha256'],autonomous=True)\n"
+                          "        assert plan['review_summary']['unique_review_count']<=len(plan['review_scope'])\n"
+                          "        known+=len(plan['known_live']);review+=len(plan['review_scope']);excluded+=len(plan['reviewed_out_of_scope'])\n"
+                          "    future=j.get('upcoming_observations',[])\n"
+                          "    for f in future:assert h.catalog_classification(dict(f,in_play=True),f['sport'])[0]=='KNOWN'\n"
+                          "    assert n==known+review+excluded\n"
+                          "    print('H24_CATALOG_REPLAY_'+slot+'_'+str(n)+'_'+str(known)+'_'+str(review)+'_'+str(excluded)+'_'+str(len(future)))\n"
+                          )
                   if recovery_candidate and stage=='verify':
                       # Replay exact already captured private source bodies only in the offline gate.
                       for slot,digest in [
@@ -260,7 +295,7 @@ jobs:
                   tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.PIPE if stage=='verify' else subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
                   if stage=='verify':
                       for line in tested.stdout.decode('ascii',errors='ignore').splitlines():
-                          if re.fullmatch(r'(?:H24_TEST_(?:COUNT_\d+|FAILED_TEST_[A-Z0-9_]{1,100})|H24_ARCHIVE_REPLAY_\d{4}_\d+_\d+|H24_MARKET_REPLAY_\d{4}_\d+_\d+_\d+)',line):print(line,flush=True)
+                          if re.fullmatch(r'(?:H24_TEST_(?:COUNT_\d+|FAILED_TEST_[A-Z0-9_]{1,100})|H24_CATALOG_REPLAY_\d{4}_\d+_\d+_\d+_\d+_\d+|H24_ARCHIVE_REPLAY_\d{4}_\d+_\d+|H24_MARKET_REPLAY_\d{4}_\d+_\d+_\d+)',line):print(line,flush=True)
                   need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
                   print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_'+str(h24_test_count)+'_OK')
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
