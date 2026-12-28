@@ -78,7 +78,7 @@ jobs:
                   anchor=at-dt.timedelta(minutes=3)
                   if at.date().isoformat()!='2026-12-28' or anchor.date()!=at.date():return None
                   slot=f'{anchor.hour:02d}{anchor.minute//10*10+3:02d}'
-                  if event=='push' and slot=='1623':return slot
+                  if event=='push' and slot in ('1623','1633'):return slot
                   if event=='schedule' and slot=='1633':return slot
                   return None
               trial_slot=evolution_trial_slot()
@@ -88,7 +88,7 @@ jobs:
                   need(schedule in ('3,13,23,33,43,53 * * * *','15 0 * * *'),'SCHEDULE_SCOPE')
                   stage='capture' if schedule.startswith('3,') else 'finalize'
               elif event=='push':
-                  stage='capture' if trial_slot=='1623' else 'verify' # one dated unclaimed-slot acceptance, otherwise offline only
+                  stage='capture' if trial_slot in ('1623','1633') else 'verify' # dated unclaimed-slot acceptance, otherwise offline only
               else:
                   need(event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY')
                   stage=e['MANUAL_STAGE']
