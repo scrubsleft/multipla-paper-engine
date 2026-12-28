@@ -128,22 +128,9 @@ jobs:
                   pd='a053133a1e692d02e857b6824632aa790e1f76ab721170d131a9deb250c8c32a'
                   hd='d1ae01c9685afda101eac227d64461618feaf3a974a2f01ba95322d0de7a8e93'
                   td='8a53ccaa1783761ea23a2a16c66e2827c5eec66d40f98fda03a01b44ab27b6f3'
-                  # Offline verification of the isolated window candidate. Capture/finalize keep active pins.
-                  h24_test_count=84
-                  # Bounded PAPER_ONLY prospective trial, existing scheduled slots only.
-                  # Outside these UTC slots capture/finalize retain the previous active pins.
-                  trial_clock=dt.datetime.now(dt.timezone.utc)
-                  trial_anchor=trial_clock-dt.timedelta(minutes=3)
-                  trial_slot=f'{trial_anchor.hour:02d}{trial_anchor.minute//10*10+3:02d}'
-                  window_trial=(stage=='capture' and event=='schedule' and trial_clock.date().isoformat()=='2026-12-28' and trial_anchor.date()==trial_clock.date() and trial_slot in ('1003','1013','1023','1033'))
-                  if window_trial:
-                      pp=tp='70bd7e871f612755c525266fd2b410528a74ef03'
-                      pd='c5912fa2980424256a9ca0b305f141a3a60f6129d7434a14286542474bfcb87c'
-                      td='10fd026d0f18e5778f60db39710b29f6edf66fa2ffb674f55712f720964041a1'
-                      h24_test_count=85
-                  if window_trial:print('SNAPSHOT_H24_QUOTE_WINDOW_TRIAL_'+trial_slot,flush=True)
-                  # New capacity/retention candidate: offline gate only. No provider use on push.
-                  recovery_candidate=stage=='verify'
+                  # Native-verified compatible readers and cleanup remain pinned in all stages.
+                  # Catch-up requests are enabled only in the dated PAPER_ONLY trial below.
+                  recovery_candidate=True
                   recovery_ref='02c5d96f2bddd1f856a73e256ae302cef934dc28'
                   traffic_count=235 if recovery_candidate else 230
                   if recovery_candidate:
@@ -178,8 +165,8 @@ jobs:
                       "for test,_ in r.failures+r.errors: print(\"H24_TEST_FAILED_\"+test._testMethodName.upper())\n"
                       "assert r.testsRun=="+str(h24_test_count)+" and r.wasSuccessful() and not r.skipped\n"
                   )
-                  if recovery_candidate:
-                      # Replay exact already captured private source bodies; no new API calls.
+                  if recovery_candidate and stage=='verify':
+                      # Replay exact already captured private source bodies only in the offline gate.
                       for slot,digest in [
                           ('1003','54fd4991c17a67b4285c287e7b2214fbc56b6fd7936a32f4ccc00aac953b7516'),
                           ('1013','f6ef81cd0c40d7a0e38f2a368893f91dc44cc9eaafb491fc0681d18c8634f3e6'),
@@ -318,6 +305,12 @@ jobs:
                   day=dt.datetime.now(dt.timezone.utc).date().isoformat()
                   need(day>='2026-12-26','H24_DATE_SCOPE')
                   env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY','H24_DAY':day}
+                  env.pop('H24_ARCHIVE_CATCHUP',None)
+                  # Owner-requested bounded prospective trial on the already existing H24 schedule.
+                  # Always retain compatible finalization/readers; no new slots or request reservation.
+                  if stage=='capture' and event=='schedule' and day=='2026-12-28':
+                      env['H24_ARCHIVE_CATCHUP']='PAPER_ONLY'
+                      print('SNAPSHOT_H24_QUOTE_ARCHIVE_RECOVERY_TRIAL',flush=True)
                   if stage!='capture':env.pop('MOVIODDS_API_KEY',None)
                   code="import sys,runpy;sys.path.insert(0,sys.argv[1]);runpy.run_module('h24',run_name='__main__')"
                   result=subprocess.run([sys.executable,'-I','-B','-c',code,d],cwd=d,env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=520 if stage=='finalize' else 160)
