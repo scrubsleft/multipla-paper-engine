@@ -521,9 +521,10 @@ jobs:
                           pinned_file('integrations/snapshot-context-light/v1.1/native-gate.mjs','integrations/snapshot-context-light/v1.1/native-gate.mjs',readiness_repair_ref,'88737dd3cf462fca44653e561e59b1d85befedb080356cc2efdddb84888fe85e')
                       if stage=='verify':
                           # Offline candidate only. Existing H24 capture pins unchanged.
-                          trend_rebind_ref='2c42c06ad90d08e5050d932c48c659ca9ed30112'
-                          pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',trend_rebind_ref,'9fa5be0885a3ad6f34e68ce7f6ab3a348e9e916b8aa1b1cf720691c08ae58a4e')
-                          pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',trend_rebind_ref,'480fc4e3b2ea5b7ad06cc97fbbe939df92f995cffc0ab74bf783b9491314d525')
+                          trend_rebind_ref='eea1004326dff517c19a7baedabd7209c04cd3bb'
+                          pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',trend_rebind_ref,'1f35f97d3d5f79ad70b1a9dcf3dba68efba67c0106a6cc4271aa624731487b44')
+                          pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',trend_rebind_ref,'f6f885938fcf7bcffb421e1054293192fdd92868a492b68d8a0bf93d9984b422')
+                          pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',trend_rebind_ref,'571e2389179c2ec04c7ad0d2bcd4c07a519c28f989ba6d147d9935a375b3fe52')
                           cc=(
                               'import {readFileSync} from "node:fs";'
                               'import {provisionalRows,same,quoteOverflowRows,archivePriceRows} from "./integrations/snapshot-context-light/v1.1/schedule-core.mjs";'
@@ -718,6 +719,54 @@ jobs:
                               for failure in mr.get('failures',[]):print('SNAPSHOT_ALL_MARKET_CASE_'+re.sub(r'[^A-Z0-9]+','_',failure.upper())[:100])
                           need(mr['total']==70 and mr['passed']==70 and mr['profiles']==15 and mr['ordinary_profiles']==14 and mr['prepared_profiles']==15 and mr['synthetic_only'] is True,'ALL_MARKET_PREPARATION_GATE')
                           print('SNAPSHOT_ALL_MARKET_PREPARATION_70_OK')
+                      if stage=='verify':
+                          # Real NBB graph, offline only. No provider access or current decision.
+                          rrjs='import {testCompletionScopeAndOfficialRoster} from "./integrations/live-minimal/v1.0/tests.mjs";const r=await testCompletionScopeAndOfficialRoster();console.log(JSON.stringify(r));'
+                          rrtest=subprocess.run(['node','--input-type=module','-e',rrjs],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=45)
+                          need(rrtest.returncode==0,'ROSTER_SCOPE_NATIVE_EXECUTION')
+                          rr=json.loads(rrtest.stdout)
+                          if rr['passed']!=rr['total']:
+                              print('SNAPSHOT_ROSTER_SCOPE_FAILED_'+str(rr['passed'])+'_OF_'+str(rr['total']))
+                              for failure in rr.get('failures',[]):print('SNAPSHOT_ROSTER_SCOPE_CASE_'+re.sub(r'[^A-Z0-9]+','_',failure.upper())[:100])
+                          need(rr['total']==16 and rr['passed']==16 and rr['synthetic_only'] is True,'ROSTER_SCOPE_NATIVE_GATE')
+                          print('SNAPSHOT_ROSTER_SCOPE_16_OK')
+                          replay_dir=pathlib.Path(d,'nbb-complete-replay');replay_dir.mkdir()
+                          screen=tr_ref('data/live/paper_screening/2026-12-28_full-20261228t223740000z-all-market-readiness.json','723777d5ac4fe64fd48283e178ed2440e813fcc0','b8a3b66b7fec6075a7de89a557bf3f016406f44b')
+                          tr_read(screen);a=json.loads((replay_dir/screen['blob']).read_bytes())
+                          snapshot={k:a['snapshot'][k] for k in ('path','ref','blob')};tr_read(snapshot)
+                          sj=json.loads((replay_dir/snapshot['blob']).read_bytes());cx=next(c for c in sj['contexts'] if c['fixture']['id']=='206766913')
+                          completion=a['completion_sources'][0];history=a['history_source_refs'];prior=sj['completion_preparation']['reviewed_sources']
+                          reports=a['foreground_sources'][:2]
+                          need(len(prior)==27 and len(history)==8 and len(reports)==2 and len(cx['prepared_evidence']['live_evolution']['observations'])==1,'NBB_REPLAY_INVENTORY')
+                          graph={}
+                          trend=[]
+                          for row in cx['prepared_evidence']['live_evolution']['observations']:
+                              s=row['source'];trend.extend([tr_ref(s['path'],s['ref'],s['blob']),tr_ref(s['path'].replace('report.json','claim.json'),s['ref'],s['claim_blob'])])
+                          for s in [snapshot,completion]+history+prior+reports+trend:
+                              key=(s['ref'],s['path']);v=tr_ref(s['path'],s['ref'],s['blob']);need(key not in graph or graph[key]==v,'NBB_REPLAY_REF_CONFLICT');graph[key]=v
+                          need(len(graph)<=45,'NBB_REPLAY_GRAPH_CAP')
+                          # Bounded parallelism reuses the already authorized immutable source reader.
+                          with ThreadPoolExecutor(max_workers=3) as pool:list(pool.map(tr_read,[s for s in graph.values() if s!=snapshot]))
+                          (replay_dir/'manifest.json').write_text(json.dumps({'snapshot':snapshot,'completion':completion,'prior':prior,'reports':reports,'history':history,'screening':screen,'sources':list(graph.values())}))
+                          js=(
+                              'import {readFileSync} from "node:fs";import {testNbbCompleteSourceBatch} from "./integrations/live-minimal/v1.0/tests.mjs";'
+                              'const root="nbb-complete-replay/",m=JSON.parse(readFileSync(root+"manifest.json")),load=s=>({...s,content:readFileSync(root+s.blob,"utf8")});'
+                              'const table=new Map(m.sources.map(s=>[JSON.stringify([s.ref,s.path]),s]));'
+                              'try{const rr=await testNbbCompleteSourceBatch(load(m.snapshot),load(m.completion),m.prior.map(load),m.reports.map(load),load(m.screening),m.history.map(load),async s=>{const r=table.get(JSON.stringify([s.ref,s.path]));if(!r)throw Error("NBB_REPLAY_UNKNOWN_REF");return {sha:r.blob,content:load(r).content};});console.log(JSON.stringify(rr));}catch(e){console.log(JSON.stringify({error:/^[A-Z0-9_]{1,100}$/.test(e?.message??"")?e.message:"NBB_NATIVE_RUNTIME_REVIEW"}));}'
+                          )
+                          rrtest=subprocess.run(['node','--input-type=module','-e',js],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=60)
+                          need(rrtest.returncode==0,'NBB_COMPLETE_SOURCE_EXECUTION')
+                          rr=json.loads(rrtest.stdout)
+                          if 'error' in rr:print('SNAPSHOT_NBB_REPLAY_'+rr['error'])
+                          need('error' not in rr,'NBB_COMPLETE_SOURCE_ERROR')
+                          if rr['passed']!=rr['total']:
+                              print('SNAPSHOT_NBB_REPLAY_FAILED_'+str(rr['passed'])+'_OF_'+str(rr['total']))
+                              for failure in rr.get('failures',[]):print('SNAPSHOT_NBB_REPLAY_CASE_'+re.sub(r'[^A-Z0-9]+','_',failure.upper())[:100])
+                          keys=['inventory','prepared','market_sample_verified','score_vector_prepared','sequence_required','identity_review','prior_completion_refs','irrelevant_refs','ready','physical_reads','prepare_ms']
+                          need(all(type(rr.get(k)) is int and 0<=rr[k]<=1000000 for k in keys),'NBB_REPLAY_METRICS')
+                          print('SNAPSHOT_NBB_REPLAY_METRICS_'+'_'.join(str(rr[k]) for k in keys))
+                          need(rr['total']==8 and rr['passed']==8 and rr['decision_count']==0 and rr['retrospective_only'] is True,'NBB_COMPLETE_SOURCE_GATE')
+                          print('SNAPSHOT_NBB_COMPLETE_SOURCE_8_OK')
                       # Prior immutable storage replay verified at run 52186745056; no repeat needed.
                   shadow_enabled=dt.datetime.now(dt.timezone.utc).date().isoformat()=='2026-12-26' and stage=='capture'
                   shadow_ready=False
