@@ -238,7 +238,8 @@ jobs:
                           pinned_file('catalog-replay-'+slot+'.json','slots/'+slot+'/report.json',ref,digest)
                       test_code+=(
                           "import pathlib\n"
-                          "h.configure(h.DYNAMIC_START);h.seed_catalog_registry()\n"
+                          "import h24 as cat\n"
+                          "cat.configure(cat.DYNAMIC_START);cat.seed_catalog_registry()\n"
                           "for slot in ('1313','1333','1353'):\n"
                           "    j=h.p.strict(pathlib.Path(sys.argv[1],'catalog-replay-'+slot+'.json').read_bytes())\n"
                           "    obs={str(r['id']):r for b in j['boards'] for r in b.get('observations',[])}\n"
@@ -250,15 +251,15 @@ jobs:
                           "            for r in q.get(key,[]):\n"
                           "                m=dict(r,in_play=True);o=obs.get(str(r['id']),{})\n"
                           "                if o.get('kickoff_utc'):m['kickoff_utc']=o['kickoff_utc']\n"
-                          "                old=h.catalog_classification_legacy(m,q['sport'])[0];new=h.catalog_classification(m,q['sport'])[0]\n"
+                          "                old=cat.catalog_classification_legacy(m,q['sport'])[0];new=cat.catalog_classification(m,q['sport'])[0]\n"
                           "                assert (old!='KNOWN' or new=='KNOWN') and (old!='EXCLUDED' or new=='EXCLUDED')\n"
                           "                assert (state!='KNOWN' or new=='KNOWN') and (state!='EXCLUDED' or new=='EXCLUDED')\n"
                           "                n+=1;rows.append(m)\n"
-                          "        plan=h.catalog_plan({'matches':rows},q['sport'],q['captured_utc'],q['body_sha256'],autonomous=True)\n"
+                          "        plan=cat.catalog_plan({'matches':rows},q['sport'],q['captured_utc'],q['body_sha256'],autonomous=True)\n"
                           "        assert plan['review_summary']['unique_review_count']<=len(plan['review_scope'])\n"
                           "        known+=len(plan['known_live']);review+=len(plan['review_scope']);excluded+=len(plan['reviewed_out_of_scope'])\n"
                           "    future=j.get('upcoming_observations',[])\n"
-                          "    for f in future:assert h.catalog_classification(dict(f,in_play=True),f['sport'])[0]=='KNOWN'\n"
+                          "    for f in future:assert cat.catalog_classification(dict(f,in_play=True),f['sport'])[0]=='KNOWN'\n"
                           "    assert n==known+review+excluded\n"
                           "    print('H24_CATALOG_REPLAY_'+slot+'_'+str(n)+'_'+str(known)+'_'+str(review)+'_'+str(excluded)+'_'+str(len(future)))\n"
                           )
