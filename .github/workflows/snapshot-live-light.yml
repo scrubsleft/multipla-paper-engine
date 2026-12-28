@@ -231,6 +231,13 @@ jobs:
                       pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',evolution_ref,'2fcc95e7c8f4f83f4f6eb5e6e7be73b74a5305d347c44e3c61224a3f23750b27')
                       pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',evolution_ref,'f9d37d21395e0c33d6ece4c45e3c7856a8d08eddc292ccc89034736363933bb6')
                       h24_test_count=120
+                  # Capacity correction: offline-only candidate. Scheduled capture
+                  # and cleanup continue using their existing immutable pins.
+                  if stage=='verify':
+                      capacity_ref='cd8b517a8f3e9d0a9039a46fb19920b061c1043d'
+                      pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',capacity_ref,'daab40b36d112622251780bed0e2b53cd146f5dfbe9b849489714a0e6ff017b8')
+                      pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',capacity_ref,'b20c9c1b9a704ad7a1c7788f99be9b88c1edff5099a2c0d51e322cf7d8043f28')
+                      h24_test_count=124
                   test_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
                   test_code=(
                       "import sys,unittest\n"
@@ -315,10 +322,27 @@ jobs:
                           "assert size<h.p.REPORT_CAP-8192 and size<len(raw)\n"
                           "print('H24_MARKET_REPLAY_1133_'+str(len(raw))+'_'+str(size)+'_'+str(sum(len(h.p.market_quote_rows(x)) for x in packed)))\n"
                       )
+                  if stage=='verify':
+                      for slot,ref,digest in [
+                          ('1623','94a77d066415043714bed57f4ce1c8e8bbefcfa2','32d0b78782f559403b03bf51218a8806666018e0837cc42ea0fc797589e15717'),
+                          ('1633','c14aa59262bede1e6352eafcfbc292b7f851c45a','891193f88244f5bd0900575f04e24a0af300c24c51dc4eb00913e84a974b4120'),
+                          ('1643','392430eea98e999b2ec77e41c2257815817ed500','6b7b74209efcdd017006236d8e6c9cd7a1fa8e166f7ad0bdd6f217e287cce2ce'),
+                      ]:
+                          pinned_file('capacity-replay-'+slot+'.json','slots/'+slot+'/report.json',ref,digest)
+                      test_code+=(
+                          "import pathlib\n"
+                          "for slot in ('1623','1633','1643'):\n"
+                          "    root=pathlib.Path(sys.argv[1]);raw=(root/('capacity-replay-'+slot+'.json')).read_bytes();j=h.p.strict(raw)\n"
+                          "    old=j['provisional_observations'];packed=h.p.pack_provisional_observations(old);assert packed is not None\n"
+                          "    j.update(packed);assert h.p.provisional_rows(j)==old\n"
+                          "    size=len(h.p.enc(j));assert size<len(raw) and size<=h.p.REPORT_CAP\n"
+                          "    (root/('capacity-packed-'+slot+'.json')).write_bytes(h.p.enc(j))\n"
+                          "    print('H24_CAPACITY_REPLAY_'+slot+'_'+str(len(raw))+'_'+str(size)+'_'+str(len(old)))\n"
+                      )
                   tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.PIPE if stage=='verify' else subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
                   if stage=='verify':
                       for line in tested.stdout.decode('ascii',errors='ignore').splitlines():
-                          if re.fullmatch(r'(?:H24_TEST_(?:COUNT_\d+|FAILED_TEST_[A-Z0-9_]{1,100})|H24_CATALOG_REPLAY_\d{4}_\d+_\d+_\d+_\d+_\d+|H24_ARCHIVE_REPLAY_\d{4}_\d+_\d+|H24_MARKET_REPLAY_\d{4}_\d+_\d+_\d+)',line):print(line,flush=True)
+                          if re.fullmatch(r'(?:H24_TEST_(?:COUNT_\d+|FAILED_TEST_[A-Z0-9_]{1,100})|H24_CATALOG_REPLAY_\d{4}_\d+_\d+_\d+_\d+_\d+|H24_ARCHIVE_REPLAY_\d{4}_\d+_\d+|H24_MARKET_REPLAY_\d{4}_\d+_\d+_\d+|H24_CAPACITY_REPLAY_\d{4}_\d+_\d+_\d+)',line):print(line,flush=True)
                   need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
                   print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_'+str(h24_test_count)+'_OK')
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
@@ -437,6 +461,26 @@ jobs:
                           pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',evolution_ref,'1136cb499f1486700765576088264e19e8caba3efa865f9e1ad15d85650b14f4')
                           pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',evolution_ref,'939c72ccf40f3a8a248b5da7b914dda263217b80994d222986eda0b74f9e344b')
                           pinned_file('live-evolution-replay-1543.json','slots/1543/report.json','81e7dcf3a67c9ce25985fe7bcba20f2fbcd0be10','c463725d2cebe74f9e90be498d95d787460078ef6ccc485ebc743b55609dcced')
+                      if stage=='verify':
+                          pinned_file('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs',capacity_ref,'57d7bef7d1db61d689038ff675ada3b7cfb065d98de0e90d5f25ba6cab74fd33')
+                          pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',capacity_ref,'3e2e8bac4f5efc2637a6062698f9116d799f59a0762e6cb79fb1973e87db59e4')
+                          cc=(
+                              'import {readFileSync} from "node:fs";'
+                              'import {provisionalRows,same} from "./integrations/snapshot-context-light/v1.1/schedule-core.mjs";'
+                              'for(const s of ["1623","1633","1643"]){'
+                              'const old=JSON.parse(readFileSync("capacity-replay-"+s+".json"));'
+                              'const packed=JSON.parse(readFileSync("capacity-packed-"+s+".json"));'
+                              'if(!same(provisionalRows(packed),old.provisional_observations))throw Error("roundtrip");'
+                              'if(!same(provisionalRows(old),old.provisional_observations))throw Error("legacy");'
+                              'const bad=structuredClone(packed);bad.provisional_stats_pack.rows_sha256="0".repeat(64);'
+                              'if(provisionalRows(bad)!==null)throw Error("digest");'
+                              'const bad2=structuredClone(packed);const row=bad2.provisional_observations.find(r=>r.stats_storage);row.id="999999999";'
+                              'if(provisionalRows(bad2)!==null)throw Error("binding");}'
+                              'console.log("SNAPSHOT_PROVISIONAL_CAPACITY_JS_REPLAY_12_OK");'
+                          )
+                          cg=subprocess.run(['node','--input-type=module','-e',cc],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
+                          need(cg.returncode==0 and cg.stdout.strip()==b'SNAPSHOT_PROVISIONAL_CAPACITY_JS_REPLAY_12_OK','PROVISIONAL_CAPACITY_JS_REPLAY_FAILED')
+                          print('SNAPSHOT_PROVISIONAL_CAPACITY_JS_REPLAY_12_OK')
                       gate=subprocess.run(['node','--check',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
                       need(gate.returncode==0,'READINESS_H24_SYNTAX_FAILED')
                       gate=subprocess.run(['node',str(adaptive/'scheduled-context-h24.mjs'),'--selftest-transport'],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
