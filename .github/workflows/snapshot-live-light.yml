@@ -139,6 +139,13 @@ jobs:
                       hd='99777fe797e4751d2fae206161fc4db2eb3e6c9f208aa158ec1b13cac01fb851'
                       td='68683663089ec82396d0d83693ed95f06cc2107798f90e129b0e9d6e400bb7c4'
                       h24_test_count=91
+                  # Verify UTC rollover without changing scheduled capture/finalize pins.
+                  if stage=='verify':
+                      pp=ch=tp='81f74618a507ab701bc0fc99b9ca34cbe91e172c'
+                      pd='65e0ef2767c79416d38f2dc187af61a5ece53a8ff798be4ff9fd0e78ce23d5bb'
+                      hd='1f74051968de5132e0870b0786774c1997052c97897e7c5e583c45cb2a63bea1'
+                      td='f6d8a6207ece63d311559d1dd81864ad052e43ba25e88f51508731906b2ebedc'
+                      h24_test_count=96
                   for dst,source,ref,digest in [
                       ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',pp,pd),
                       ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
