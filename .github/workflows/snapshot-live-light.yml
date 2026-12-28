@@ -148,6 +148,15 @@ jobs:
                       hd='1f74051968de5132e0870b0786774c1997052c97897e7c5e583c45cb2a63bea1'
                       td='f6d8a6207ece63d311559d1dd81864ad052e43ba25e88f51508731906b2ebedc'
                       h24_test_count=96
+                  # Verify closing-row review candidate without modifying scheduled capture.
+                  closing_ref='12747150a829c941c99fcc1cd8e439d2b08c9f7c'
+                  if stage=='verify':
+                      pp=ch=tp=closing_ref
+                      pd='fba2d31b28facef9ef746b9f31e3bee84789e37c44056ac04f61606121328067'
+                      hd='304634c9bb3453a0546f10e03610f8ba189d5de66557bb6cc0efa7964031a8e8'
+                      td='1b6f69f241260e7ae1b6705622fb810d0c8750a2c6200512af2b591a2ccb08bc'
+                      h24_test_count=100
+                      traffic_count=243
                   for dst,source,ref,digest in [
                       ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',pp,pd),
                       ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
@@ -251,7 +260,14 @@ jobs:
                               'integrations/snapshot-context-light/v1.1/native-gate.mjs':'711fdfb82ff6386762d37e440b5b9c273353db0960c3b0a9d0ff045388c232c2',
                               'integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs':'6c35ae772dfb15260cecd0fb7cc3f89746e9270c47dc54550d1a7c059f21ce64',
                           }
-                          if recovery_candidate and source in rollover_pins:
+                          closing_pins={
+                              'integrations/snapshot-context-light/v1.1/schedule-core.mjs':'116f1e188caece120dc3a0cf45e3661a050642586be6b6071c2abb75d1f6bada',
+                              'integrations/snapshot-context-light/v1.1/schedule-tests.mjs':'a5afd9d06e94320d3d523f0d9bb1ae2ce17880bb36a713b2a01d23687b5864b8',
+                              'integrations/snapshot-context-light/v1.1/native-gate.mjs':'73900391d70270ee7b5e3dd38520b92a185977f59d644bb5586ae483aa468c1b',
+                          }
+                          if stage=='verify' and source in closing_pins:
+                              pinned_file(source,source,closing_ref,closing_pins[source])
+                          elif recovery_candidate and source in rollover_pins:
                               pinned_file(source,source,rollover_ref,rollover_pins[source])
                           elif recovery_candidate and source in recovery_pins:
                               pinned_file(source,source,recovery_ref,recovery_pins[source])
