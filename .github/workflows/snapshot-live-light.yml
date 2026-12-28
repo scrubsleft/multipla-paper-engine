@@ -182,9 +182,9 @@ jobs:
                       td='ae35a9468d41aaf09dc191420375815b9f26aa7cc2f85b756be634708d0c0c07'
                       h24_test_count=109
                       traffic_count=250
-                  # Verified-Unicode transport candidate: verification only, never dispatch or deploy.
+                  # Native-verified Unicode client synchronized while H24 is disabled; owner reports Worker deployed. Real canary acceptance remains separate.
                   unicode_client_ref='bf9484da788276fb8abb081706af1cf8a1171536'
-                  if stage=='verify':
+                  if recovery_candidate:
                       traffic_count=252
                   for dst,source,ref,digest in [
                       ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',pp,pd),
@@ -320,7 +320,7 @@ jobs:
                               'integrations/snapshot-context-light/v1.1/schedule-tests.mjs':'9576743668ea8273dd613b3de3f4e29f37d4c48e65634c36cb343ed0a5c90435',
                               'integrations/snapshot-context-light/v1.1/native-gate.mjs':'8c5ada3c6f5d8ccf15b19e513091889fa61f26ffe0c2d22886bdf4b6149f964d',
                           }
-                          if stage=='verify' and source in unicode_client_pins:
+                          if recovery_candidate and source in unicode_client_pins:
                               pinned_file(source,source,unicode_client_ref,unicode_client_pins[source])
                           elif recovery_candidate and source in residual_pins:
                               pinned_file(source,source,residual_ref,residual_pins[source])
@@ -417,6 +417,7 @@ jobs:
                       print('SNAPSHOT_H24_QUOTE_ARCHIVE_RECOVERY_TRIAL',flush=True)
                       print('SNAPSHOT_H24_PRODUCTION_RELEASE_PAPER_ONLY',flush=True)
                       print('SNAPSHOT_H24_RESIDUAL_CATALOG_PERIOD_RELEASE',flush=True)
+                      print('SNAPSHOT_H24_UNICODE_CLIENT_SYNCHRONIZED',flush=True)
                   if stage!='capture':env.pop('MOVIODDS_API_KEY',None)
                   code="import sys,runpy;sys.path.insert(0,sys.argv[1]);runpy.run_module('h24',run_name='__main__')"
                   result=subprocess.run([sys.executable,'-I','-B','-c',code,d],cwd=d,env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=520 if stage=='finalize' else 160)
