@@ -521,9 +521,9 @@ jobs:
                           pinned_file('integrations/snapshot-context-light/v1.1/native-gate.mjs','integrations/snapshot-context-light/v1.1/native-gate.mjs',readiness_repair_ref,'88737dd3cf462fca44653e561e59b1d85befedb080356cc2efdddb84888fe85e')
                       if stage=='verify':
                           # Offline candidate only. Existing H24 capture pins unchanged.
-                          trend_rebind_ref='b8d85883e54e930a5d7a2698791da22130e4521d'
-                          pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',trend_rebind_ref,'4ed32cff5d34e65186703882795eaacfbfee7fa2202cb9e7cc73025aa0ffcfa6')
-                          pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',trend_rebind_ref,'57f22a5418243e4441473b86b82ca4ef8e0fc53a800c0fdc5b44906aed4f0512')
+                          trend_rebind_ref='1169201517a5a514cce30165f6bef6901797c679'
+                          pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',trend_rebind_ref,'7c5e1ebc6f094331aa0ba9d091aed687105fb66317548515eb4e96547c3423ba')
+                          pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',trend_rebind_ref,'78b363ed275e157510542fc3856527bdcf0ae294df025ed5e44043710abf1cad')
                           cc=(
                               'import {readFileSync} from "node:fs";'
                               'import {provisionalRows,same,quoteOverflowRows,archivePriceRows} from "./integrations/snapshot-context-light/v1.1/schedule-core.mjs";'
@@ -705,6 +705,19 @@ jobs:
                           need(rr['total']==17 and rr['passed']==17 and rr['retrospective_only'] is True and rr['decisions']==0 and rr['old_distinct']==4 and rr['extra_rebind_reads']==0,'TREND_REBIND_REPLAY_RESULT')
                           print('SNAPSHOT_REAL_TREND_REBIND_17_OK')
                           print('SNAPSHOT_REAL_TREND_REBIND_METRICS_'+str(rr['old_distinct'])+'_'+str(rr['new_distinct'])+'_'+str(rr['extra_rebind_reads']))
+                      if stage=='verify':
+                          market_test=(
+                              'import {testAllMarketPreparation} from "./integrations/live-minimal/v1.0/tests.mjs";'
+                              'const r=await testAllMarketPreparation();console.log(JSON.stringify(r));'
+                          )
+                          mt=subprocess.run(['node','--input-type=module','-e',market_test],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=45)
+                          need(mt.returncode==0,'ALL_MARKET_PREPARATION_EXECUTION')
+                          mr=json.loads(mt.stdout)
+                          if mr['passed']!=mr['total']:
+                              print('SNAPSHOT_ALL_MARKET_FAILED_'+str(mr['passed'])+'_OF_'+str(mr['total']))
+                              for failure in mr.get('failures',[]):print('SNAPSHOT_ALL_MARKET_CASE_'+re.sub(r'[^A-Z0-9]+','_',failure.upper())[:100])
+                          need(mr['total']==68 and mr['passed']==68 and mr['profiles']==15 and mr['ordinary_profiles']==14 and mr['prepared_profiles']==15 and mr['synthetic_only'] is True,'ALL_MARKET_PREPARATION_GATE')
+                          print('SNAPSHOT_ALL_MARKET_PREPARATION_68_OK')
                       # Prior immutable storage replay verified at run 52186745056; no repeat needed.
                   shadow_enabled=dt.datetime.now(dt.timezone.utc).date().isoformat()=='2026-12-26' and stage=='capture'
                   shadow_ready=False
