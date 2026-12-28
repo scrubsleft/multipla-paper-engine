@@ -250,6 +250,14 @@ jobs:
                       pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',archive_residual_ref,'4f0972ed0f47435c1124a092390161bd00c83364be9c990236b6ebbb5a97329b')
                       pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',archive_residual_ref,'5813065c205484908284e2c87a1e25e8baa2c835382c86ff389368bb01178930')
                       h24_test_count=133
+                  # Row-local history repair, first offline verification.
+                  history_row_repair_enabled=stage=='verify'
+                  if history_row_repair_enabled:
+                      history_row_ref='78ef94f59d445af842bcab36ec78ee921fb4d6d7'
+                      pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',history_row_ref,'15d8ade9e1966cf0dafdfd965551fc010931f192c40caf703df6dde196275133')
+                      pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',history_row_ref,'595b957a9186f078faed45b9d08b55d40f3f827261b56df2885a420be1c1699b')
+                      pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',history_row_ref,'89efc89e8235ded63849a94fbaeb0c288f8e63f3df1694da9281984c0cf29bfd')
+                      h24_test_count=137
                   test_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
                   test_code=(
                       "import sys,unittest\n"
@@ -380,10 +388,25 @@ jobs:
                           "s,b,r,raw=t.overflow_capture();root=pathlib.Path(sys.argv[1])\n"
                           "(root/'overflow-native-report.json').write_bytes(h.p.enc(r));(root/'overflow-native-page.json').write_bytes(raw);t.tearDown()\n"
                       )
+                  if stage=='verify':
+                      pinned_file('catalog-repair-candidate.json','data/live/snapshot_context_light/competition_registry.json',history_row_ref,'a1cd5d8242ef2bca2ffe74c3b4f877626ff106822cc60433174283cd468908b0')
+                      pinned_file('catalog-replay-2323.json','slots/2323/report.json','e1ea5bd7635dd8e157ab613be1462d30e16368f5','0c8676fde943f92df75e2ffbd0ba2a8cf9e3bdddde118470f2f34d0b9bd3c522')
+                      test_code+=(
+                          "import pathlib\n"
+                          "root=pathlib.Path(sys.argv[1]);h.h.configure(h.dt.date(2026,12,28))\n"
+                          "old=h.h.seed_catalog_registry();new=h.h.validate_catalog_registry((root/'catalog-repair-candidate.json').read_bytes())\n"
+                          "assert new['revision']==old['revision']+1 and set(old['records'])<=set(new['records']) and old['exceptions']==new['exceptions']\n"
+                          "assert all(new['records'][k]==v for k,v in old['records'].items())\n"
+                          "j=h.p.strict((root/'catalog-replay-2323.json').read_bytes());rows=j['provisional_observations'];assert len(rows)==5\n"
+                          "h.h.REGISTRY=new;states=[h.h.catalog_classification(m,m['sport'])[0] for m in rows]\n"
+                          "assert states.count('EXCLUDED')==3 and states.count('KNOWN')==2\n"
+                          "assert all(h.h.catalog_classification(dict(m,away='Unknown unverified club'),m['sport'])[0]=='REVIEW' for m in rows if m['league'] in ('Argentina Liga Nacional','Jamaica Premier League'))\n"
+                          "h.h.REGISTRY=old;print('H24_CATALOG_RESIDUAL_REPLAY_5_OK')\n"
+                      )
                   tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.PIPE if stage=='verify' else subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
                   if stage=='verify':
                       for line in tested.stdout.decode('ascii',errors='ignore').splitlines():
-                          if re.fullmatch(r'(?:H24_TEST_(?:COUNT_\d+|FAILED_TEST_[A-Z0-9_]{1,100})|H24_CATALOG_REPLAY_\d{4}_\d+_\d+_\d+_\d+_\d+|H24_ARCHIVE_REPLAY_\d{4}_\d+_\d+|H24_MARKET_REPLAY_\d{4}_\d+_\d+_\d+|H24_CAPACITY_REPLAY_\d{4}_\d+_\d+_\d+|H24_CAPACITY_REAL_\d{4}_\d+_\d+_\d+)',line):print(line,flush=True)
+                          if re.fullmatch(r'(?:H24_TEST_(?:COUNT_\d+|FAILED_TEST_[A-Z0-9_]{1,100})|H24_CATALOG_REPLAY_\d{4}_\d+_\d+_\d+_\d+_\d+|H24_ARCHIVE_REPLAY_\d{4}_\d+_\d+|H24_MARKET_REPLAY_\d{4}_\d+_\d+_\d+|H24_CAPACITY_REPLAY_\d{4}_\d+_\d+_\d+|H24_CAPACITY_REAL_\d{4}_\d+_\d+_\d+|H24_CATALOG_RESIDUAL_REPLAY_5_OK)',line):print(line,flush=True)
                   need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
                   print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_'+str(h24_test_count)+'_OK')
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
@@ -525,6 +548,8 @@ jobs:
                           pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',trend_rebind_ref,'ca090d5f987c460fcac5af2598dbcc0b65027bb61c620c4b41cef3224cec006d')
                           pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',trend_rebind_ref,'0c4dbf3ecf7543dca6eac60bef6880271a7d24ebb019e3ad67afd3d33dda2fdd')
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',trend_rebind_ref,'571e2389179c2ec04c7ad0d2bcd4c07a519c28f989ba6d147d9935a375b3fe52')
+                      if history_row_repair_enabled:
+                          pinned_file('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs',history_row_ref,'d3a85b36e978532c256c9da9dfb02cd5c4c892ca46add7e98fd1cca85e897258')
                       if stage=='verify':
                           cc=(
                               'import {readFileSync} from "node:fs";'
@@ -546,12 +571,15 @@ jobs:
                               'if(quoteOverflowRows(parent,{...file,bytes:Buffer.concat([bytes,Buffer.from(" ")])})!==null)throw Error("overflow tamper");'
                               'if(quoteOverflowRows(parent,{...file,path:"slots/0813/quote-archive.json"})!==null)throw Error("overflow path");'
                               'const dup=structuredClone(parent);dup.quote_archive_observations.push(extra[0]);if(quoteOverflowRows(dup,file)!==null)throw Error("overflow duplicate");'
-                              'console.log("SNAPSHOT_PROVISIONAL_CAPACITY_JS_REPLAY_12_OK");console.log("SNAPSHOT_QUOTE_OVERFLOW_CROSS_LANGUAGE_4_OK");'
+                              'const partial={operation:"HISTORY",count:1,points:[{group_id:"1",sel_id:"2",odds_dec:2}],truncated:false,state:"HISTORY_PARTIAL_REVIEW",history_review_revision:"HISTORY_ROWS_V1",history_provider_count:2,history_rejected_count:1,history_rejection_reasons:{HISTORY_GROUP_ID_MISSING_OR_INVALID:1},history_rows_complete:false,history_rejected_digest:"a".repeat(64)};'
+                              'if(archivePriceRows(partial)?.length!==1||archivePriceRows({...partial,history_provider_count:3})!==null||archivePriceRows({...partial,history_rows_complete:true})!==null||archivePriceRows({...partial,state:"WINDOW_OBSERVED"})!==null)throw Error("history row accounting");'
+                              'console.log("SNAPSHOT_PROVISIONAL_CAPACITY_JS_REPLAY_12_OK");console.log("SNAPSHOT_QUOTE_OVERFLOW_CROSS_LANGUAGE_4_OK");console.log("SNAPSHOT_HISTORY_PARTIAL_JS_4_OK");'
                           )
                           cg=subprocess.run(['node','--input-type=module','-e',cc],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
-                          need(cg.returncode==0 and cg.stdout.strip().splitlines()==[b'SNAPSHOT_PROVISIONAL_CAPACITY_JS_REPLAY_12_OK',b'SNAPSHOT_QUOTE_OVERFLOW_CROSS_LANGUAGE_4_OK'],'PROVISIONAL_CAPACITY_JS_REPLAY_FAILED')
+                          need(cg.returncode==0 and cg.stdout.strip().splitlines()==[b'SNAPSHOT_PROVISIONAL_CAPACITY_JS_REPLAY_12_OK',b'SNAPSHOT_QUOTE_OVERFLOW_CROSS_LANGUAGE_4_OK',b'SNAPSHOT_HISTORY_PARTIAL_JS_4_OK'],'PROVISIONAL_CAPACITY_JS_REPLAY_FAILED')
                           print('SNAPSHOT_PROVISIONAL_CAPACITY_JS_REPLAY_12_OK')
                           print('SNAPSHOT_QUOTE_OVERFLOW_CROSS_LANGUAGE_4_OK')
+                          print('SNAPSHOT_HISTORY_PARTIAL_JS_4_OK')
                       gate=subprocess.run(['node','--check',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
                       need(gate.returncode==0,'READINESS_H24_SYNTAX_FAILED')
                       gate=subprocess.run(['node',str(adaptive/'scheduled-context-h24.mjs'),'--selftest-transport'],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
