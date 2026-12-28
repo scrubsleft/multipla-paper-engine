@@ -571,8 +571,9 @@ jobs:
                       if evolution_verify:
                           print('SNAPSHOT_FIVE_SPORT_EVOLUTION_NATIVE_33_OK')
                           print('SNAPSHOT_REAL_SCORE_AUTHORITY_1543_OK')
-                      if stage=='verify' and event=='workflow_dispatch':
-                          # Explicitly repeat the already verified full indexed replay only on manual verify.
+                      if stage=='verify':
+                          # One bounded prospective acquisition check, or historical replay on manual verify.
+                          historical_replay=event=='workflow_dispatch'
                           # Use raw contents for the 985 KB parent (base64 JSON would exceed 1 MiB).
                           from concurrent.futures import ThreadPoolExecutor
                           from urllib.parse import quote
@@ -592,13 +593,13 @@ jobs:
                                   json.loads(raw)
                                   (replay_dir/b).write_bytes(raw)
                               finally:conn.close()
-                          snapshot=replay_ref('data/live/snapshot_context_light/2026-12-28/slots/2013.json','5188cd8afa52a39b52e02268175c2e37bdbc3e4f','3fd00c8ec8639dd9ba0b3f28706e66d30238747a')
+                          snapshot=replay_ref('data/live/snapshot_context_light/2026-12-28/slots/2013.json','5188cd8afa52a39b52e02268175c2e37bdbc3e4f','3fd00c8ec8639dd9ba0b3f28706e66d30238747a') if historical_replay else replay_ref('data/live/snapshot_context_light/2026-12-28/slots/2123.json','bcc6a1a53126952a4866a610fa010097620f42b2','9988f4dc62dc3a0b863e3dabce6f8d591c4dd5d0')
                           replay_read(snapshot)
                           sj=json.loads((replay_dir/snapshot['blob']).read_bytes())
                           indexed=sj['completion_preparation']['reviewed_sources']
-                          need(len(indexed)==25 and len(sj['contexts'])==13,'REPLAY_INVENTORY')
+                          need(len(indexed)==25 and len(sj['contexts'])==(13 if historical_replay else 3),'REPLAY_INVENTORY')
                           report_ref='d207109f278816524d5ce9e24107f01f9613e39f'
-                          reports=[replay_ref('data/live/moviodds_fast/results/v3-time-safe-20261228t201903000z-'+sport+'.json',report_ref,b) for sport,b in [('basketball','6597fb49931f4b09223fa951e9d51c71f8d726dc'),('soccer','a13ea0217c2681d24605404e81c331a00d0316d9'),('ice_hockey','0b9236d38c4e9ce0aaddc95df87b2280075d6422')]]
+                          reports=[replay_ref('data/live/moviodds_fast/results/v3-time-safe-20261228t201903000z-'+sport+'.json',report_ref,b) for sport,b in [('basketball','6597fb49931f4b09223fa951e9d51c71f8d726dc'),('soccer','a13ea0217c2681d24605404e81c331a00d0316d9'),('ice_hockey','0b9236d38c4e9ce0aaddc95df87b2280075d6422')]] if historical_replay else [replay_ref('data/live/moviodds_fast/results/v3-time-safe-20261228t213627000z-'+sport+'.json','791b926b3206fbe1f8f79277690ebc2e035da28f',b) for sport,b in [('soccer','cba757f6b386fcce3002ea13fc23302133ac3937'),('ice_hockey','50085b2da62b4c9425180ba2768c112e0bc2276c')]]
                           history=[r['source'] for cx in sj['contexts'] for side in ('home','away','h2h') for r in cx['history'][side]['matches']]
                           graph={}
                           for s in [snapshot]+indexed+reports+history:
@@ -617,14 +618,40 @@ jobs:
                               'const report=await testIndexedForegroundReplay(load(m.snapshot),m.reports.map(load),async s=>{const r=table.get(JSON.stringify([s.ref,s.path]));if(!r)throw Error("REPLAY_UNKNOWN_REF");return {sha:r.blob,content:load(r).content};});'
                               'console.log(JSON.stringify(report));'
                           )
+                          if not historical_replay:
+                              js=(
+                                  'import {readFileSync} from "node:fs";import {openExecutionPass} from "./integrations/live-minimal/v1.0/minimal.mjs";import {quoteIdentity,oddsCheck} from "./integrations/live-fast-check/checks.mjs";'
+                                  'const root="indexed-replay/",m=JSON.parse(readFileSync(root+"manifest.json")),load=s=>({...s,content:readFileSync(root+s.blob,"utf8")}),ctx=JSON.parse(load(m.snapshot).content);'
+                                  'const table=new Map(m.sources.map(s=>[JSON.stringify([s.ref,s.path]),s])),specs=[],ids=new Set();let manual=0;'
+                                  'for(const source of m.reports){const r=JSON.parse(load(source).content);if(r.mode!=="PAPER_ONLY"||r.request_commit!=="bcc6a1a53126952a4866a610fa010097620f42b2"||r.status!=="CAPTURED_SOURCE_DATA"||r.http!==200||r.operation!=="LIVE")throw Error("capture");'
+                                  'for(const f of r.data.matches){const c=ctx.contexts.find(c=>String(c.fixture.id)===String(f.id));if(!c||!["sport","league","home","away","kickoff_utc"].every(k=>c.fixture[k]===f[k]))throw Error("identity");ids.add(String(f.id));'
+                                  'for(const q of f.quotes??[]){const k=quoteIdentity(q);if(!k||oddsCheck(q).issues.length||q.phase!=="inplay"||q.suspended===true)continue;const g=String(q.group_id),n=String(q.market_id);'
+                                  'const profile=f.sport==="soccer"?(g==="421"&&q.group_name==="Match Goals"?"soccer_goals":g==="1777"&&q.group_name==="Fulltime Result"?"soccer_result_handicap":g==="15"&&/^Goal Line \\(\\d+-\\d+\\)$/.test(q.group_name)?"soccer_residual_goals":["16","441","50187"].includes(g)&&["Match Corners","Asian Corners","2-Way Corners"].includes(q.group_name)?"soccer_corners":null):f.sport==="ice_hockey"&&g==="96"&&n==="170089"&&q.group_name==="Game"?"hockey_goals_result":null;'
+                                  'if(!profile){manual++;continue;}if(specs.some(s=>s.fixture_id===String(f.id)&&s.market_key===k))continue;specs.push({fixture_id:String(f.id),selection_id:String(q.sel_id),capture_source:{...source,request_id:r.request_id,request_commit:r.request_commit},profile,market_key:k,period_names:f.sport==="soccer"?["1st Half","2nd Half"]:["Period 1","Period 2","Period 3"]});}}}'
+                                  'if(ids.size!==2||!specs.length)throw Error("scope");const results=[];'
+                                  'for(const command of ["FULL TEST LIVE","LIVE NOW"]){let callbacks=0;const seen=new Map(),pass=openExecutionPass(async s=>{const k=JSON.stringify([s.ref,s.path]),r=table.get(k);if(!r)throw Error("source");seen.set(k,(seen.get(k)??0)+1);return {sha:r.blob,content:load(r).content};},{command});'
+                                  'const start=performance.now();const batch=await pass.prepareReadiness18({contextSource:m.snapshot,specs,autoPrepare:true});const local_ms=Math.round(performance.now()-start);'
+                                  'const rows=batch.tokens.map(t=>({fixture_id:t.fixture_id,states:Object.values(t.stageA.dimensions).map(d=>d.state),ready:t.stageA.ready_for_live_inputs,blocked:t.stageA.blocked,failures:t.sample_preparation?.failures?.length??0}));'
+                                  'if(rows.some(r=>r.states.length!==18)||batch.tokens.length!==specs.length||batch.analysis_started!==false||!ctx.completion_preparation.reviewed_sources.every(s=>seen.get(JSON.stringify([s.ref,s.path]))===1)||[...seen.values()].some(n=>n!==1))throw Error("preparation");'
+                                  'for(let i=0;i<batch.tokens.length;i++){const t=batch.tokens[i];if(t.stageA.ready_for_live_inputs)continue;const s=specs[i],r=await pass.evaluateCandidate(s.capture_source,{fixtureId:s.fixture_id,selectionId:s.selection_id,preparation:t,assess:()=>{callbacks++;throw Error("unexpected decision");}});if(r.status!=="NO_READY_FIXTURE"||r.decision!==null)throw Error("blocked");}'
+                                  'if(callbacks)throw Error("decision");results.push({rows,local_ms,reads:seen.size});}'
+                                  'if(JSON.stringify(results[0].rows)!==JSON.stringify(results[1].rows))throw Error("command parity");const a=results[0];console.log(JSON.stringify({fixtures:ids.size,completion_receipts:25,recognized_cases:specs.length,manual_review_rows:manual,ready:a.rows.filter(r=>r.ready).length,source_failures:a.rows.reduce((n,r)=>n+r.failures,0),physical_reads:a.reads,full_preparation_ms:a.local_ms,rapid_preparation_ms:results[1].local_ms,decision_count:0}));'
+                              )
                           replay=subprocess.run(['node','--input-type=module','-e',js],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=45)
                           need(replay.returncode==0,'INDEXED_FOREGROUND_REPLAY_FAILED')
                           rr=json.loads(replay.stdout)
-                          need(rr['fixtures']==13 and rr['completion_receipts']==25 and rr['retrospective_only'] is True and rr['decision_count']==0 and rr['ready']==0,'INDEXED_REPLAY_RESULT')
-                          keys=['recognized_cases','manual_review_rows','recognized_fixtures','improved','source_failures','physical_reads','full_preparation_ms','rapid_preparation_ms']
-                          need(all(type(rr.get(k)) is int and 0<=rr[k]<=1000000 for k in keys),'INDEXED_REPLAY_METRICS')
-                          print('SNAPSHOT_INDEXED_FOREGROUND_REPLAY_25_13_OK')
-                          print('SNAPSHOT_INDEXED_REPLAY_METRICS_'+'_'.join(str(rr[k]) for k in keys))
+                          if historical_replay:
+                              need(rr['fixtures']==13 and rr['completion_receipts']==25 and rr['retrospective_only'] is True and rr['decision_count']==0 and rr['ready']==0,'INDEXED_REPLAY_RESULT')
+                              keys=['recognized_cases','manual_review_rows','recognized_fixtures','improved','source_failures','physical_reads','full_preparation_ms','rapid_preparation_ms']
+                              need(all(type(rr.get(k)) is int and 0<=rr[k]<=1000000 for k in keys),'INDEXED_REPLAY_METRICS')
+                              print('SNAPSHOT_INDEXED_FOREGROUND_REPLAY_25_13_OK')
+                              print('SNAPSHOT_INDEXED_REPLAY_METRICS_'+'_'.join(str(rr[k]) for k in keys))
+                          else:
+                              need(rr['fixtures']==2 and rr['completion_receipts']==25 and rr['decision_count']==0,'PROSPECTIVE_PREPARATION_RESULT')
+                              keys=['recognized_cases','manual_review_rows','ready','source_failures','physical_reads','full_preparation_ms','rapid_preparation_ms']
+                              need(all(type(rr.get(k)) is int and 0<=rr[k]<=1000000 for k in keys),'PROSPECTIVE_PREPARATION_METRICS')
+                              print('SNAPSHOT_PROSPECTIVE_CAPTURE_PREPARATION_25_2_OK')
+                              print('SNAPSHOT_PROSPECTIVE_PREPARATION_METRICS_'+'_'.join(str(rr[k]) for k in keys))
                       # Prior immutable storage replay verified at run 52186745056; no repeat needed.
                   shadow_enabled=dt.datetime.now(dt.timezone.utc).date().isoformat()=='2026-12-26' and stage=='capture'
                   shadow_ready=False
