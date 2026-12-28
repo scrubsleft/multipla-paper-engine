@@ -250,8 +250,8 @@ jobs:
                       pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',archive_residual_ref,'4f0972ed0f47435c1124a092390161bd00c83364be9c990236b6ebbb5a97329b')
                       pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',archive_residual_ref,'5813065c205484908284e2c87a1e25e8baa2c835382c86ff389368bb01178930')
                       h24_test_count=133
-                  # Row-local history repair, first offline verification.
-                  history_row_repair_enabled=stage=='verify'
+                  # Native row-local history repair verified. Existing trial + compatible finalizer.
+                  history_row_repair_enabled=evolution_verify
                   if history_row_repair_enabled:
                       history_row_ref='78ef94f59d445af842bcab36ec78ee921fb4d6d7'
                       pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',history_row_ref,'15d8ade9e1966cf0dafdfd965551fc010931f192c40caf703df6dde196275133')
@@ -839,6 +839,7 @@ jobs:
                       print('SNAPSHOT_QUOTE_OVERFLOW_TRIAL_'+trial_slot,flush=True)
                       print('SNAPSHOT_READINESS_REPAIR_TRIAL_'+trial_slot,flush=True)
                       print('SNAPSHOT_COMPLETION_SCOPE_INDEX_TRIAL_'+trial_slot,flush=True)
+                      print('SNAPSHOT_HISTORY_ROW_REPAIR_TRIAL_'+trial_slot,flush=True)
                   day=dt.datetime.now(dt.timezone.utc).date().isoformat()
                   need(day>='2026-12-26','H24_DATE_SCOPE')
                   env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY','H24_DAY':day}
