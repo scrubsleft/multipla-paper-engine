@@ -510,9 +510,9 @@ jobs:
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',archive_residual_ref,'8d23f150511ace7d05969442a1142c67bcb4157d716b0cff74ec2680af3d446c')
                       if stage=='verify':
                           # Owner-approved readiness repair: offline gate only; running H24 pins unchanged.
-                          readiness_repair_ref='eca93d8201b156ceb7b69b520e21f3a5ddabd61b'
+                          readiness_repair_ref='cf28babb5be552b4c7ba23a2eeec7ac4b20d3fa5'
                           pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',readiness_repair_ref,'fe7e792ffeb4d93f6c95e6927813bdefdcbca2a88bbe0ba2979ca3034e372c3e')
-                          pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',readiness_repair_ref,'5453978fcebd75618c57a303310a7c4cbc74d045ddbe8c58b7623cd72dd767f8')
+                          pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',readiness_repair_ref,'af4c73962203e93794e9cd0f66f6c3e9a751a209fcc78eb5ca6f1af2067aae6c')
                           pinned_file('integrations/snapshot-context-light/v1.1/adaptive-context.mjs','integrations/snapshot-context-light/v1.1/adaptive-context.mjs',readiness_repair_ref,'ba0abd05b1ded8ab0dd4487a96b32b5cba03add2390b30f343f9608d4f04157f')
                           pinned_file('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs',readiness_repair_ref,'2e544cb8081c6d6d3d107989c8ed321d459789b814b5967f85130890bba6583d')
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',readiness_repair_ref,'24fb6632dcb51ac77391e08c80bad0cee4038ede27cce66d45ed34f967caa5d3')
@@ -569,6 +569,60 @@ jobs:
                       if evolution_verify:
                           print('SNAPSHOT_FIVE_SPORT_EVOLUTION_NATIVE_33_OK')
                           print('SNAPSHOT_REAL_SCORE_AUTHORITY_1543_OK')
+                      if stage=='verify':
+                          # Bounded offline replay of exact source graph, not provider acquisition.
+                          # Use raw contents for the 985 KB parent (base64 JSON would exceed 1 MiB).
+                          from concurrent.futures import ThreadPoolExecutor
+                          from urllib.parse import quote
+                          replay_dir=pathlib.Path(d,'indexed-replay');replay_dir.mkdir()
+                          def replay_ref(path,ref,blob):
+                              return {'path':path,'ref':ref,'blob':blob}
+                          def replay_read(s):
+                              path,ref,b=s['path'],s['ref'],s['blob']
+                              need(re.fullmatch(r'[a-f0-9]{40}',ref) and re.fullmatch(r'[a-f0-9]{40}',b),'REPLAY_REF')
+                              need(re.fullmatch(r'data/live/(?:snapshot_context_light/\d{4}-\d\d-\d\d/(?:slots/\d{4}\.json|completion-\d{8}t\d{9}z\.json)|moviodds_fast/results/v3-[A-Za-z0-9_-]+\.json)',path),'REPLAY_PATH')
+                              conn=http.client.HTTPSConnection('api.github.com',timeout=10,context=ssl.create_default_context())
+                              try:
+                                  conn.request('GET',root+'/contents/'+quote(path,safe='/')+'?ref='+ref,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github.raw+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'snapshot-light-loader'})
+                                  response=conn.getresponse();raw=response.read(1024*1024+1)
+                                  need(response.status==200 and len(raw)<=1024*1024,'REPLAY_READ')
+                                  need(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==b,'REPLAY_BLOB')
+                                  json.loads(raw)
+                                  (replay_dir/b).write_bytes(raw)
+                              finally:conn.close()
+                          snapshot=replay_ref('data/live/snapshot_context_light/2026-12-28/slots/2013.json','5188cd8afa52a39b52e02268175c2e37bdbc3e4f','3fd00c8ec8639dd9ba0b3f28706e66d30238747a')
+                          replay_read(snapshot)
+                          sj=json.loads((replay_dir/snapshot['blob']).read_bytes())
+                          indexed=sj['completion_preparation']['reviewed_sources']
+                          need(len(indexed)==25 and len(sj['contexts'])==13,'REPLAY_INVENTORY')
+                          report_ref='d207109f278816524d5ce9e24107f01f9613e39f'
+                          reports=[replay_ref('data/live/moviodds_fast/results/v3-time-safe-20261228t201903000z-'+sport+'.json',report_ref,b) for sport,b in [('basketball','6597fb49931f4b09223fa951e9d51c71f8d726dc'),('soccer','a13ea0217c2681d24605404e81c331a00d0316d9'),('ice_hockey','0b9236d38c4e9ce0aaddc95df87b2280075d6422')]]
+                          history=[r['source'] for cx in sj['contexts'] for side in ('home','away','h2h') for r in cx['history'][side]['matches']]
+                          graph={}
+                          for s in [snapshot]+indexed+reports+history:
+                              key=(s['ref'],s['path']);v=replay_ref(s['path'],s['ref'],s['blob'])
+                              need(key not in graph or graph[key]==v,'REPLAY_REF_CONFLICT')
+                              graph[key]=v
+                          need(len(graph)<=110,'REPLAY_GRAPH_CAP')
+                          with ThreadPoolExecutor(max_workers=5) as pool:
+                              list(pool.map(replay_read,[s for s in graph.values() if s!=snapshot]))
+                          (replay_dir/'manifest.json').write_text(json.dumps({'snapshot':snapshot,'reports':reports,'sources':list(graph.values())}))
+                          js=(
+                              'import {readFileSync} from "node:fs";import {testIndexedForegroundReplay} from "./integrations/live-minimal/v1.0/tests.mjs";'
+                              'const root="indexed-replay/";const m=JSON.parse(readFileSync(root+"manifest.json"));'
+                              'const load=s=>({...s,content:readFileSync(root+s.blob,"utf8")});'
+                              'const table=new Map(m.sources.map(s=>[JSON.stringify([s.ref,s.path]),s]));'
+                              'const report=await testIndexedForegroundReplay(load(m.snapshot),m.reports.map(load),async s=>{const r=table.get(JSON.stringify([s.ref,s.path]));if(!r)throw Error("REPLAY_UNKNOWN_REF");return {sha:r.blob,content:load(r).content};});'
+                              'console.log(JSON.stringify(report));'
+                          )
+                          replay=subprocess.run(['node','--input-type=module','-e',js],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=45)
+                          need(replay.returncode==0,'INDEXED_FOREGROUND_REPLAY_FAILED')
+                          rr=json.loads(replay.stdout)
+                          need(rr['fixtures']==13 and rr['completion_receipts']==25 and rr['retrospective_only'] is True and rr['decision_count']==0 and rr['ready']==0,'INDEXED_REPLAY_RESULT')
+                          keys=['recognized_cases','manual_review_rows','recognized_fixtures','improved','source_failures','physical_reads','full_preparation_ms','rapid_preparation_ms']
+                          need(all(type(rr.get(k)) is int and 0<=rr[k]<=1000000 for k in keys),'INDEXED_REPLAY_METRICS')
+                          print('SNAPSHOT_INDEXED_FOREGROUND_REPLAY_25_13_OK')
+                          print('SNAPSHOT_INDEXED_REPLAY_METRICS_'+'_'.join(str(rr[k]) for k in keys))
                       # Prior immutable storage replay verified at run 52186745056; no repeat needed.
                   shadow_enabled=dt.datetime.now(dt.timezone.utc).date().isoformat()=='2026-12-26' and stage=='capture'
                   shadow_ready=False
