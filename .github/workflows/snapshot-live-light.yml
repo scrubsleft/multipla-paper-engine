@@ -117,6 +117,11 @@ jobs:
                   pd='d428b56ddb74042e874a20cba89a2416503c23ff1e28696f8aedc49ddf8f29f2'
                   hd='5d3fba17f9445558d65a97367a4711d7d4ae6aac0411448152886cb17e928a70'
                   td='3e8c0ef3c3b151507147937c0cecff239cfc55c58ce67710881389fea3b55fb7'
+                  if stage=='verify':
+                      pp=ch=tp='71cdda555d0cd0c028f3eaf54cb23a8a57111c65'
+                      pd='0a63764979ac07cc59e2877979c792ec3d3a794de0b21e72a2d3e18ceebc0ed1'
+                      hd='55ceda5c5c0b37db0e2d3a6ea2b9169da3bed1e337c11ef49b0366646056f2c6'
+                      td='c1acc073915d898d313fdceed293dcf98d850c7d90dfe218ee166c8d0a08e07b'
                   for dst,source,ref,digest in [
                       ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',pp,pd),
                       ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
@@ -139,11 +144,16 @@ jobs:
                       "    assert not t.p.eligible(dict(m,league=league+' U21'),sport)\n"
                       "import test_h24 as h\n"
                       "r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromModule(h))\n"
-                      "assert r.testsRun=="+str(72)+" and r.wasSuccessful() and not r.skipped\n"
+                      "print(\"H24_TEST_COUNT_\"+str(r.testsRun))\n"
+                      "for test,_ in r.failures+r.errors: print(\"H24_TEST_FAILED_\"+test._testMethodName.upper())\n"
+                      "assert r.testsRun=="+str(76 if stage=='verify' else 72)+" and r.wasSuccessful() and not r.skipped\n"
                   )
-                  tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
+                  tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.PIPE if stage=='verify' else subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
+                  if stage=='verify':
+                      for line in tested.stdout.decode('ascii',errors='ignore').splitlines():
+                          if re.fullmatch(r'H24_TEST_(?:COUNT_\d+|FAILED_TEST_[A-Z0-9_]{1,100})',line):print(line,flush=True)
                   need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
-                  print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_72_OK')
+                  print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_76_OK' if stage=='verify' else 'SNAPSHOT_NATIVE_49_PLUS_3_PLUS_72_OK')
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
                   if stage in ('verify','capture'):
                       # Use the same tested integrated modules for offline gates and recurring capture.
@@ -167,7 +177,15 @@ jobs:
                           ('integrations/live-audit-010/controls.mjs','2dc1312363ace4bc75d9b9b50e7e32e87f50a84c7ddd743b99b6d96caa83fd1f'),
                           ('integrations/live-fast-check/checks.mjs','f3f4235d4806752780dcabb0039a3ae800fbdc762918fc7750f268f4e241beb6'),
                       ]:
-                          pinned_file(source,source,integrated_candidate if source in integrated_sources else readiness_candidate,digest)
+                          candidate_test_pins={
+                              'integrations/snapshot-context-light/v1.1/schedule-core.mjs':'1ac53218a946cd063a0c016b9a402d1ecc338ec30d6519d59545b9098bfe3ef3',
+                              'integrations/snapshot-context-light/v1.1/schedule-tests.mjs':'f833dd1eb14052a1a0a63955cd8621cf9089c9042e28c093a431c4c437f3b509',
+                              'integrations/snapshot-context-light/v1.1/native-gate.mjs':'993d89e25b869f26c9bcf1271b90321318a33f5d1e355d72ecf25f0bff535cde',
+                          }
+                          if stage=='verify' and source in candidate_test_pins:
+                              pinned_file(source,source,'71cdda555d0cd0c028f3eaf54cb23a8a57111c65',candidate_test_pins[source])
+                          else:
+                              pinned_file(source,source,integrated_candidate if source in integrated_sources else readiness_candidate,digest)
                       for source,ref,digest in [
                           ('data/live/snapshot_context_light/2026-12-27/slots/1603.json','c1290a7eb827db6a97690bcebc219b79f448900c','230ea087c91409d266b5ffb13689c65960d50c8039e395bec7a1f9949648474e'),
                           ('data/live/snapshot_context_light/2026-12-27/completion-20261227t161405647z.json','c1290a7eb827db6a97690bcebc219b79f448900c','206f80161ba8bf6d69942eeb1aa81d80bafeacfc003730b7d090c45bb3f5ba6d'),
@@ -188,8 +206,8 @@ jobs:
                       need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK','READINESS_TRANSPORT_TESTS_FAILED')
                       print('SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK')
                       gate=subprocess.run(['node',str(adaptive/'native-gate.mjs'),d],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=30)
-                      need(gate.returncode==0 and gate.stdout.strip().splitlines()==[b'SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_210_OK',b'SNAPSHOT_RECEIPT_PAGE_NATIVE_12_OK',b'SNAPSHOT_ARCHIVE_SCOPE_NATIVE_12_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_54_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK',b'SNAPSHOT_REAL_COMPLETION_PLANNING_NATIVE_13_OK',b'SNAPSHOT_REAL_PREKICKOFF_HANDOFF_NATIVE_27_OK',b'SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_32_OK',b'SNAPSHOT_REAL_AVAILABILITY_VERSION_NATIVE_20_OK'],'READINESS_NATIVE_TESTS_FAILED')
-                      print('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_210_OK')
+                      need(gate.returncode==0 and gate.stdout.strip().splitlines()==[(b'SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_218_OK' if stage=='verify' else b'SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_210_OK'),b'SNAPSHOT_RECEIPT_PAGE_NATIVE_12_OK',b'SNAPSHOT_ARCHIVE_SCOPE_NATIVE_12_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_54_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK',b'SNAPSHOT_REAL_COMPLETION_PLANNING_NATIVE_13_OK',b'SNAPSHOT_REAL_PREKICKOFF_HANDOFF_NATIVE_27_OK',b'SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_32_OK',b'SNAPSHOT_REAL_AVAILABILITY_VERSION_NATIVE_20_OK'],'READINESS_NATIVE_TESTS_FAILED')
+                      print('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_218_OK' if stage=='verify' else 'SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_210_OK')
                       print('SNAPSHOT_RECEIPT_PAGE_NATIVE_12_OK')
                       print('SNAPSHOT_ARCHIVE_SCOPE_NATIVE_12_OK')
                       print('SNAPSHOT_LIVE_READINESS_NATIVE_54_OK')
