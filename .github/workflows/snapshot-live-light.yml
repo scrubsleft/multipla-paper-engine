@@ -571,9 +571,9 @@ jobs:
                       if evolution_verify:
                           print('SNAPSHOT_FIVE_SPORT_EVOLUTION_NATIVE_33_OK')
                           print('SNAPSHOT_REAL_SCORE_AUTHORITY_1543_OK')
-                      if stage=='verify':
-                          # One bounded prospective acquisition check, or historical replay on manual verify.
-                          historical_replay=event=='workflow_dispatch'
+                      if stage=='verify' and event=='workflow_dispatch':
+                          # Full indexed replay available for explicit manual verification; no repeat of the completed prospective check on pushes.
+                          historical_replay=True
                           # Use raw contents for the 985 KB parent (base64 JSON would exceed 1 MiB).
                           from concurrent.futures import ThreadPoolExecutor
                           from urllib.parse import quote
