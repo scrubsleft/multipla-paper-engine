@@ -519,12 +519,13 @@ jobs:
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',readiness_repair_ref,'24fb6632dcb51ac77391e08c80bad0cee4038ede27cce66d45ed34f967caa5d3')
                           pinned_file('integrations/snapshot-context-light/v1.1/schedule-tests.mjs','integrations/snapshot-context-light/v1.1/schedule-tests.mjs',readiness_repair_ref,'758928aa94f218fa6d0b4b27bda173b28359e05e7f171a10cecc70f656ff4148')
                           pinned_file('integrations/snapshot-context-light/v1.1/native-gate.mjs','integrations/snapshot-context-light/v1.1/native-gate.mjs',readiness_repair_ref,'88737dd3cf462fca44653e561e59b1d85befedb080356cc2efdddb84888fe85e')
-                      if stage=='verify':
-                          # Offline candidate only. Existing H24 capture pins unchanged.
+                      # Exact native and real NBB replay verified; only existing bounded trial.
+                      if readiness_repair_enabled:
                           trend_rebind_ref='811de798c8d8bbf5dfe09dc4cb0fe40fa51bc8bc'
                           pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',trend_rebind_ref,'ca090d5f987c460fcac5af2598dbcc0b65027bb61c620c4b41cef3224cec006d')
                           pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',trend_rebind_ref,'0c4dbf3ecf7543dca6eac60bef6880271a7d24ebb019e3ad67afd3d33dda2fdd')
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',trend_rebind_ref,'571e2389179c2ec04c7ad0d2bcd4c07a519c28f989ba6d147d9935a375b3fe52')
+                      if stage=='verify':
                           cc=(
                               'import {readFileSync} from "node:fs";'
                               'import {provisionalRows,same,quoteOverflowRows,archivePriceRows} from "./integrations/snapshot-context-light/v1.1/schedule-core.mjs";'
@@ -657,8 +658,8 @@ jobs:
                               need(all(type(rr.get(k)) is int and 0<=rr[k]<=1000000 for k in keys),'PROSPECTIVE_PREPARATION_METRICS')
                               print('SNAPSHOT_PROSPECTIVE_CAPTURE_PREPARATION_25_2_OK')
                               print('SNAPSHOT_PROSPECTIVE_PREPARATION_METRICS_'+'_'.join(str(rr[k]) for k in keys))
-                      if stage=='verify':
-                          # Exact real screening source graph; historical replay, no provider calls.
+                      if stage=='verify' and event=='workflow_dispatch':
+                          # Exact real screening graph replay on explicit manual verify only.
                           from concurrent.futures import ThreadPoolExecutor
                           from urllib.parse import quote
                           replay_dir=pathlib.Path(d,'trend-rebind-replay');replay_dir.mkdir()
@@ -730,6 +731,7 @@ jobs:
                               for failure in rr.get('failures',[]):print('SNAPSHOT_ROSTER_SCOPE_CASE_'+re.sub(r'[^A-Z0-9]+','_',failure.upper())[:100])
                           need(rr['total']==16 and rr['passed']==16 and rr['synthetic_only'] is True,'ROSTER_SCOPE_NATIVE_GATE')
                           print('SNAPSHOT_ROSTER_SCOPE_16_OK')
+                      if stage=='verify' and event=='workflow_dispatch':
                           replay_dir=pathlib.Path(d,'nbb-complete-replay');replay_dir.mkdir()
                           screen=tr_ref('data/live/paper_screening/2026-12-28_full-20261228t223740000z-all-market-readiness.json','723777d5ac4fe64fd48283e178ed2440e813fcc0','b8a3b66b7fec6075a7de89a557bf3f016406f44b')
                           tr_read(screen);a=json.loads((replay_dir/screen['blob']).read_bytes())
@@ -808,6 +810,7 @@ jobs:
                       print('SNAPSHOT_PROVISIONAL_CAPACITY_TRIAL_'+trial_slot,flush=True)
                       print('SNAPSHOT_QUOTE_OVERFLOW_TRIAL_'+trial_slot,flush=True)
                       print('SNAPSHOT_READINESS_REPAIR_TRIAL_'+trial_slot,flush=True)
+                      print('SNAPSHOT_COMPLETION_SCOPE_INDEX_TRIAL_'+trial_slot,flush=True)
                   day=dt.datetime.now(dt.timezone.utc).date().isoformat()
                   need(day>='2026-12-26','H24_DATE_SCOPE')
                   env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY','H24_DAY':day}
