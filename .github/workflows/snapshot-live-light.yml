@@ -71,15 +71,16 @@ jobs:
               need(e.get('GITHUB_ACTIONS')=='true' and e.get('GITHUB_REPOSITORY')=='scrubsleft/multipla-paper-engine' and e.get('GITHUB_ACTOR')=='scrubsleft' and e.get('GITHUB_REF')=='refs/heads/main' and e.get('GITHUB_RUN_ATTEMPT')=='1')
               need(e.get('H24_APPROVAL')=='OWNER_APPROVED_20261226_H24','H24_APPROVAL_REQUIRED')
               event=e.get('EVENT_MODE')
-              # Bounded acceptance uses only the existing current slot reservation.
-              # Exact dated ordinary and enhanced slots; no recurring scope promotion.
+              # Bounded prospective PAPER_ONLY continuation after two verified real slots.
+              # Existing cron, slot claims and reservations only; never auto-promote.
               def evolution_trial_slot():
                   at=dt.datetime.now(dt.timezone.utc)
                   anchor=at-dt.timedelta(minutes=3)
-                  if at.date().isoformat()!='2026-12-28' or anchor.date()!=at.date():return None
-                  slot=f'{anchor.hour:02d}{anchor.minute//10*10+3:02d}'
-                  if event=='push' and slot in ('1623','1633'):return slot
-                  if event=='schedule' and slot=='1633':return slot
+                  if anchor.date()!=at.date():return None
+                  slot_start=anchor.replace(minute=anchor.minute//10*10+3,second=0,microsecond=0)
+                  if not (dt.datetime(2026,12,28,16,43,tzinfo=dt.timezone.utc)<=slot_start<dt.datetime(2026,12,30,0,0,tzinfo=dt.timezone.utc)):return None
+                  if event=='schedule' and e.get('EVENT_SCHEDULE')=='3,13,23,33,43,53 * * * *':return slot_start.strftime('%H%M')
+                  if event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY' and e.get('MANUAL_STAGE')=='capture':return slot_start.strftime('%H%M')
                   return None
               trial_slot=evolution_trial_slot()
               need(event in ('schedule','push','workflow_dispatch'),'EVENT_SCOPE')
@@ -88,7 +89,7 @@ jobs:
                   need(schedule in ('3,13,23,33,43,53 * * * *','15 0 * * *'),'SCHEDULE_SCOPE')
                   stage='capture' if schedule.startswith('3,') else 'finalize'
               elif event=='push':
-                  stage='capture' if trial_slot in ('1623','1633') else 'verify' # dated unclaimed-slot acceptance, otherwise offline only
+                  stage='verify' # publication-triggered offline gate only, no provider or cleanup
               else:
                   need(event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY')
                   stage=e['MANUAL_STAGE']
@@ -220,8 +221,8 @@ jobs:
                       ('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',tp,td),
                   ]:
                       pinned_file(dst,source,ref,digest)
-                  # Owner-approved candidate in offline gate and only two bounded acceptance slots.
-                  # All other scheduled captures and cleanup retain the original production pins.
+                  # Owner-approved candidate in offline gate and bounded prospective trial.
+                  # Cleanup and captures outside the trial retain the original production pins.
                   evolution_trial=stage=='capture' and trial_slot is not None
                   evolution_verify=stage=='verify' or evolution_trial
                   if evolution_verify:
@@ -494,7 +495,7 @@ jobs:
                   if evolution_trial:
                       if evolution_trial_slot()!=trial_slot:
                           print('SNAPSHOT_FIVE_SPORT_ACCEPTANCE_SKIPPED_SLOT_CHANGED');return 0
-                      print('SNAPSHOT_FIVE_SPORT_ACCEPTANCE_'+trial_slot,flush=True)
+                      print('SNAPSHOT_FIVE_SPORT_PROSPECTIVE_TRIAL_'+trial_slot,flush=True)
                   day=dt.datetime.now(dt.timezone.utc).date().isoformat()
                   need(day>='2026-12-26','H24_DATE_SCOPE')
                   env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY','H24_DAY':day}
@@ -532,7 +533,7 @@ jobs:
                   aenv.pop('MOVIODDS_API_KEY',None)
                   # Full existing archive path, not the temporary one-shot trial.
                   aenv.pop('H24_ACCEPTANCE_SINGLE_ARCHIVE',None)
-                  # Keep the existing archive-lane, time, identity and traffic guards in both trial slots.
+                  # Keep the existing archive-lane, time, identity and traffic guards.
                   ar=subprocess.run(['node',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=aenv,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=left)
                   ast=ar.stdout.decode('ascii',errors='strict').strip()
                   need(re.fullmatch(r'SNAPSHOT_ADAPTIVE_[A-Z0-9_]{1,80}',ast) and token not in ast,'ADAPTIVE_STATUS_UNVERIFIED')
