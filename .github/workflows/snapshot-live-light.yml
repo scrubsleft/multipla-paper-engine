@@ -186,6 +186,13 @@ jobs:
                   unicode_client_ref='bf9484da788276fb8abb081706af1cf8a1171536'
                   if recovery_candidate:
                       traffic_count=252
+                  # Verified pair review: offline candidate only; capture remains synchronized.
+                  pair_review_ref='8e5989b7e4f74ca2c423d62a02c84b063fccc86b'
+                  if stage=='verify':
+                      ch=tp=pair_review_ref
+                      hd='6e54987ea199f6781d75ad80af71b0f2cff240bdefd085dbbe99cb73c21f0f23'
+                      td='c8b9e41e54b3155e50ada47ed7e2f220f8fe7cb72879943ff47ee24b4fbfe13d'
+                      h24_test_count=110
                   for dst,source,ref,digest in [
                       ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',pp,pd),
                       ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
