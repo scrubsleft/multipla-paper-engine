@@ -130,11 +130,18 @@ jobs:
                   td='8a53ccaa1783761ea23a2a16c66e2827c5eec66d40f98fda03a01b44ab27b6f3'
                   # Offline verification of the isolated window candidate. Capture/finalize keep active pins.
                   h24_test_count=84
-                  if stage=='verify':
+                  # Bounded PAPER_ONLY prospective trial, existing scheduled slots only.
+                  # Outside these UTC slots capture/finalize retain the previous active pins.
+                  trial_clock=dt.datetime.now(dt.timezone.utc)
+                  trial_anchor=trial_clock-dt.timedelta(minutes=3)
+                  trial_slot=f'{trial_anchor.hour:02d}{trial_anchor.minute//10*10+3:02d}'
+                  window_trial=(stage=='capture' and event=='schedule' and trial_clock.date().isoformat()=='2026-12-28' and trial_anchor.date()==trial_clock.date() and trial_slot in ('1003','1013','1023','1033'))
+                  if stage=='verify' or window_trial:
                       pp=tp='70bd7e871f612755c525266fd2b410528a74ef03'
                       pd='c5912fa2980424256a9ca0b305f141a3a60f6129d7434a14286542474bfcb87c'
                       td='10fd026d0f18e5778f60db39710b29f6edf66fa2ffb674f55712f720964041a1'
                       h24_test_count=85
+                  if window_trial:print('SNAPSHOT_H24_QUOTE_WINDOW_TRIAL_'+trial_slot,flush=True)
                   for dst,source,ref,digest in [
                       ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',pp,pd),
                       ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
