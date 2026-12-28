@@ -193,9 +193,9 @@ jobs:
                       hd='6e54987ea199f6781d75ad80af71b0f2cff240bdefd085dbbe99cb73c21f0f23'
                       td='c8b9e41e54b3155e50ada47ed7e2f220f8fe7cb72879943ff47ee24b4fbfe13d'
                       h24_test_count=110
-                  # Versioned competition registry candidate: verify only.
+                  # Versioned competition registry native and real-replay verified in run 52313734434.
                   registry_candidate_ref='c74ba384ca8650f3b271b05e91ee05a688fd3214'
-                  if stage=='verify':
+                  if recovery_candidate:
                       ch=tp=registry_candidate_ref
                       hd='63c561bf365d7d6546cf8157ed27eb985c18e0516db82f94f8a8a2cec0fafa9b'
                       td='c0f4cbc98c93d2ec73a041569ecb2eebad06e1cba76d4f478e4cd19be02432b2'
@@ -470,6 +470,7 @@ jobs:
                       print('SNAPSHOT_H24_RESIDUAL_CATALOG_PERIOD_RELEASE',flush=True)
                       print('SNAPSHOT_H24_UNICODE_CLIENT_SYNCHRONIZED',flush=True)
                       print('SNAPSHOT_H24_EXACT_PAIR_REVIEW_RELEASE',flush=True)
+                      print('SNAPSHOT_H24_PERSISTENT_COMPETITION_REGISTRY_RELEASE',flush=True)
                   if stage!='capture':env.pop('MOVIODDS_API_KEY',None)
                   code="import sys,runpy;sys.path.insert(0,sys.argv[1]);runpy.run_module('h24',run_name='__main__')"
                   result=subprocess.run([sys.executable,'-I','-B','-c',code,d],cwd=d,env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=520 if stage=='finalize' else 160)
