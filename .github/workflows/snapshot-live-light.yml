@@ -157,9 +157,9 @@ jobs:
                       td='1b6f69f241260e7ae1b6705622fb810d0c8750a2c6200512af2b591a2ccb08bc'
                       h24_test_count=100
                       traffic_count=243
-                  # Verify source-reviewed catalog and density-based window growth offline.
+                  # Native-verified catalog and density-based window growth on existing PAPER_ONLY H24.
                   capacity_ref='1cae128259bdf9b9948ade64a2a75c78d794ef34'
-                  if stage=='verify':
+                  if recovery_candidate:
                       pp=ch=tp=capacity_ref
                       pd='3ef6e1f0c80255c2c8f4071244f3d59ca6f5a11124269f6776fe080036d6dc3c'
                       hd='35651760d66984d79d26c62404ce7765fca3a1ea4c61a8433c006835e9d6c042'
