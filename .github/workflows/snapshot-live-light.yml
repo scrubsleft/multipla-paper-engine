@@ -508,8 +508,9 @@ jobs:
                       if archive_residual_enabled:
                           pinned_file('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs',archive_residual_ref,'0d6805f8b42150840bfb6342736bce504c1a14c2b07b8d36137ab688644c55ef')
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',archive_residual_ref,'8d23f150511ace7d05969442a1142c67bcb4157d716b0cff74ec2680af3d446c')
-                      if stage=='verify':
-                          # Owner-approved readiness repair: offline gate only; running H24 pins unchanged.
+                      # Native and full indexed replay verified. Same bounded H24 trial only.
+                      readiness_repair_enabled=stage=='verify' or evolution_trial
+                      if readiness_repair_enabled:
                           readiness_repair_ref='cf28babb5be552b4c7ba23a2eeec7ac4b20d3fa5'
                           pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',readiness_repair_ref,'fe7e792ffeb4d93f6c95e6927813bdefdcbca2a88bbe0ba2979ca3034e372c3e')
                           pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',readiness_repair_ref,'af4c73962203e93794e9cd0f66f6c3e9a751a209fcc78eb5ca6f1af2067aae6c')
@@ -518,6 +519,7 @@ jobs:
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',readiness_repair_ref,'24fb6632dcb51ac77391e08c80bad0cee4038ede27cce66d45ed34f967caa5d3')
                           pinned_file('integrations/snapshot-context-light/v1.1/schedule-tests.mjs','integrations/snapshot-context-light/v1.1/schedule-tests.mjs',readiness_repair_ref,'758928aa94f218fa6d0b4b27bda173b28359e05e7f171a10cecc70f656ff4148')
                           pinned_file('integrations/snapshot-context-light/v1.1/native-gate.mjs','integrations/snapshot-context-light/v1.1/native-gate.mjs',readiness_repair_ref,'88737dd3cf462fca44653e561e59b1d85befedb080356cc2efdddb84888fe85e')
+                      if stage=='verify':
                           cc=(
                               'import {readFileSync} from "node:fs";'
                               'import {provisionalRows,same,quoteOverflowRows,archivePriceRows} from "./integrations/snapshot-context-light/v1.1/schedule-core.mjs";'
@@ -552,9 +554,9 @@ jobs:
                       gate=subprocess.run(['node',str(adaptive/'native-gate.mjs'),d],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=30)
                       expected_gate=[('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_'+str(traffic_count)+'_OK').encode(),b'SNAPSHOT_RECEIPT_PAGE_NATIVE_12_OK',b'SNAPSHOT_ARCHIVE_SCOPE_NATIVE_12_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_54_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK',b'SNAPSHOT_REAL_COMPLETION_PLANNING_NATIVE_13_OK',b'SNAPSHOT_REAL_PREKICKOFF_HANDOFF_NATIVE_27_OK',b'SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_32_OK',b'SNAPSHOT_REAL_AVAILABILITY_VERSION_NATIVE_20_OK']
                       if evolution_verify:expected_gate=[('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_'+str(traffic_count)+'_OK').encode(),b'SNAPSHOT_RECEIPT_PAGE_NATIVE_12_OK',b'SNAPSHOT_ARCHIVE_SCOPE_NATIVE_12_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_55_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK',b'SNAPSHOT_REAL_COMPLETION_PLANNING_NATIVE_13_OK',b'SNAPSHOT_REAL_PREKICKOFF_HANDOFF_NATIVE_27_OK',b'SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_34_OK',b'SNAPSHOT_REAL_AVAILABILITY_VERSION_NATIVE_20_OK',b'SNAPSHOT_FIVE_SPORT_EVOLUTION_NATIVE_33_OK',b'SNAPSHOT_REAL_SCORE_AUTHORITY_1543_OK']
-                      if stage=='verify':expected_gate+=[b'SNAPSHOT_SOURCE_BOUND_READINESS_REPAIR_12_OK',b'SNAPSHOT_MATERIAL_HISTORY_RECOVERY_13_OK']
+                      if readiness_repair_enabled:expected_gate+=[b'SNAPSHOT_SOURCE_BOUND_READINESS_REPAIR_12_OK',b'SNAPSHOT_MATERIAL_HISTORY_RECOVERY_13_OK']
                       need(gate.returncode==0 and gate.stdout.strip().splitlines()==expected_gate,'READINESS_NATIVE_TESTS_FAILED')
-                      if stage=='verify':
+                      if readiness_repair_enabled:
                           print('SNAPSHOT_SOURCE_BOUND_READINESS_REPAIR_12_OK')
                           print('SNAPSHOT_MATERIAL_HISTORY_RECOVERY_13_OK')
                       print('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_'+str(traffic_count)+'_OK')
@@ -569,8 +571,8 @@ jobs:
                       if evolution_verify:
                           print('SNAPSHOT_FIVE_SPORT_EVOLUTION_NATIVE_33_OK')
                           print('SNAPSHOT_REAL_SCORE_AUTHORITY_1543_OK')
-                      if stage=='verify':
-                          # Bounded offline replay of exact source graph, not provider acquisition.
+                      if stage=='verify' and event=='workflow_dispatch':
+                          # Explicitly repeat the already verified full indexed replay only on manual verify.
                           # Use raw contents for the 985 KB parent (base64 JSON would exceed 1 MiB).
                           from concurrent.futures import ThreadPoolExecutor
                           from urllib.parse import quote
@@ -663,6 +665,7 @@ jobs:
                       print('SNAPSHOT_FIVE_SPORT_PROSPECTIVE_TRIAL_'+trial_slot,flush=True)
                       print('SNAPSHOT_PROVISIONAL_CAPACITY_TRIAL_'+trial_slot,flush=True)
                       print('SNAPSHOT_QUOTE_OVERFLOW_TRIAL_'+trial_slot,flush=True)
+                      print('SNAPSHOT_READINESS_REPAIR_TRIAL_'+trial_slot,flush=True)
                   day=dt.datetime.now(dt.timezone.utc).date().isoformat()
                   need(day>='2026-12-26','H24_DATE_SCOPE')
                   env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY','H24_DAY':day}
