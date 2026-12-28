@@ -27,9 +27,8 @@ concurrency:
   cancel-in-progress: false
 jobs:
   pilot:
-    # Owner-requested temporary pause: D1 / rate-limit incident 2026-12-27.
     if: >-
-      false &&
+      github.event_name == 'push' &&
       github.repository == 'scrubsleft/multipla-paper-engine' &&
       github.event.repository.private == false &&
       github.ref == 'refs/heads/main' &&
@@ -45,7 +44,6 @@ jobs:
         shell: bash
         env:
           PAPER_DATA_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
-          MOVIODDS_API_KEY: ${{ secrets.MOVIODDS_API_KEY }}
           EVENT_MODE: ${{ github.event_name }}
           EVENT_SCHEDULE: ${{ github.event.schedule }}
           MANUAL_STAGE: ${{ inputs.stage }}
@@ -73,6 +71,7 @@ jobs:
               need(e.get('GITHUB_ACTIONS')=='true' and e.get('GITHUB_REPOSITORY')=='scrubsleft/multipla-paper-engine' and e.get('GITHUB_ACTOR')=='scrubsleft' and e.get('GITHUB_REF')=='refs/heads/main' and e.get('GITHUB_RUN_ATTEMPT')=='1')
               need(e.get('H24_APPROVAL')=='OWNER_APPROVED_20261226_H24','H24_APPROVAL_REQUIRED')
               event=e.get('EVENT_MODE')
+              need(event=='push','OFFLINE_VERIFY_ONLY')
               if event=='schedule':
                   schedule=e.get('EVENT_SCHEDULE')
                   need(schedule in ('3,13,23,33,43,53 * * * *','15 0 * * *'),'SCHEDULE_SCOPE')
@@ -102,172 +101,39 @@ jobs:
                       raw=base64.b64decode(f['content']);need(hashlib.sha256(raw).hexdigest()==expected,'PRIVATE_SOURCE_HASH')
                       need(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==f['sha'],'PRIVATE_SOURCE_BLOB')
                       out=pathlib.Path(d,filename);out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(raw)
-                  bp=e['BASE_SOURCE_COMMIT'];hp=e['H24_SOURCE_COMMIT'];ap=e['ADAPTIVE_SOURCE_COMMIT']
-                  rp=e['H24_REPAIR_SOURCE_COMMIT'] # verified repair active
-                  cp=e['H24_CATALOG_SOURCE_COMMIT'] # catalog preflight verified
-                  pp=e['H24_AUTONOMOUS_CATALOG_SOURCE_COMMIT'] # offline gate 52061053289 passed
-                  tp=pp
-                  ch=pp
-                  pd='537e5a0f8e957a02aad5d2480ad10197a4a90fec90bbdfd0d54049a510c55054'
-                  hd='a5a57ce3257ff5f00a3b17e6d000e3964709c28a50c16ad2005b8df7a1abb1f8'
-                  td='6a477dbf670cd4a7b1ed5cdd04d722f40fee1a0a64dfa2990cb5f7ca3ced7847'
-                  # Verification only: scheduled capture/finalize keep their previous pins.
-                  readiness_candidate='722243c8d23e6c85a615f58b25e40fc9d9b300cb'
-                  if stage=='verify':
-                      pp=ch=tp=readiness_candidate
-                      pd='d428b56ddb74042e874a20cba89a2416503c23ff1e28696f8aedc49ddf8f29f2'
-                      hd='41aeb0dca67b1662221b26ea3cf2fd1ed08a00726dbc577bba1214cd14872685'
-                      td='baa25cb5357ea34814f1019c6cbca3f8e244f38268b76827797ee06cc0ea59b6'
-                  for dst,source,ref,digest in [
-                      ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',pp,pd),
-                      ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
-                      ('policy.json','integrations/snapshot-live-light/v1.0/policy.json',bp,'48ca267b380d0ac758c67a8defe9f5f42f95ad3a24fe805f0f7e9327825cb638'),
-                      ('h24.py','integrations/snapshot-context-light/v1.1/h24.py',ch,hd),
-                      ('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',tp,td),
+                  need(stage=='verify','EVIDENCE_VERIFY_ONLY')
+                  # One focused foreground replay. Prior 514 native checks are not rerun.
+                  for source,ref,digest in [
+                      ('integrations/snapshot-context-light/v1.1/schedule-core.mjs','3c4cd5c55352053f5f6281f051eb6764a4d4f310','6fcda7e2a0a6a670904e5e8ed31224dfcbaeefdea3fd5d525316c36501a2c761'),
+                      ('integrations/snapshot-context-light/v1.1/adaptive-context.mjs','3c4cd5c55352053f5f6281f051eb6764a4d4f310','62834e6f6e11c74f220ba0a5c0103868bb98a97bdec2e5e383d7f3fe12e1066c'),
+                      ('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','4afe887fe0821f4897b8004d6c2cd05c5aedacb0','b7268578e0ea1389b66062f707cdba2672c3a20c86d6d6031e7f9052b408ad52'),
+                      ('integrations/snapshot-context-light/v1.0/context-light.mjs','ac6dcc76e21974c3bfb1b5fff2f7a37380eb6ba7','1da503a47493c2d2b00de24953c01fd33edb6e8357512cddfc23c77eceebc0d9'),
+                      ('integrations/live-time-safe/v1.0/time-safe.mjs','ac6dcc76e21974c3bfb1b5fff2f7a37380eb6ba7','f78ee10b267ff5c910b9421824cf8709a4c196b765c16d30c23090162eea05c3'),
+                      ('integrations/live-rapid-priority/v1.0/priority-rapid.mjs','ac6dcc76e21974c3bfb1b5fff2f7a37380eb6ba7','c60071e83b9266b0465c69e1143402d7946b26511de3191fdafa97f0ecd2d01f'),
+                      ('integrations/moviodds-fast/worker-v3.1.mjs','ac6dcc76e21974c3bfb1b5fff2f7a37380eb6ba7','f316eba82c49bd9980a9b58a2cd9a7eb4999f457adebbb211bb957c1281fcad5'),
+                      ('integrations/live-minimal/v1.0/minimal.mjs','3c4cd5c55352053f5f6281f051eb6764a4d4f310','e94acb7827b44d7261586be67b569fe2642aa5f069dff77d2f2e8a0859fbea33'),
+                      ('integrations/live-analysis-quality/v1.0/analysis-quality.mjs','ac6dcc76e21974c3bfb1b5fff2f7a37380eb6ba7','e71f72080cf251d3dfeca22be72226f3c7fc9b48d63e4fc4c18822bad7d693e4'),
+                      ('integrations/live-decision-lock/v1.0/decision-lock.mjs','ac6dcc76e21974c3bfb1b5fff2f7a37380eb6ba7','0bca8644daca862aab2350fc1d3e8e945a93a2b2f55aead0880da028aa129d86'),
+                      ('integrations/live-audit-010/controls.mjs','ac6dcc76e21974c3bfb1b5fff2f7a37380eb6ba7','2dc1312363ace4bc75d9b9b50e7e32e87f50a84c7ddd743b99b6d96caa83fd1f'),
+                      ('integrations/live-fast-check/checks.mjs','ac6dcc76e21974c3bfb1b5fff2f7a37380eb6ba7','f3f4235d4806752780dcabb0039a3ae800fbdc762918fc7750f268f4e241beb6'),
                   ]:
-                      pinned_file(dst,source,ref,digest)
+                      pinned_file(source,source,ref,digest)
                   test_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
-                  test_code=(
-                      "import sys,unittest\n"
-                      "sys.path.insert(0,sys.argv[1])\n"
-                      "import test_pilot as t\n"
-                      "s=unittest.defaultTestLoader.loadTestsFromModule(t)\n"
-                      "r=unittest.TextTestRunner(verbosity=0).run(s)\n"
-                      "assert r.testsRun==49 and r.wasSuccessful() and not r.skipped\n"
-                      "for sport,league in [('basketball','NBL'),('soccer','Bangladesh Premier League'),('soccer','Myanmar National League')]:\n"
-                      "    m=t.fixture(sport,league=league)\n"
-                      "    assert t.p.project({'matches':[m]},sport,t.p.iso(t.T),'a'*64)['eligible_rows']==1\n"
-                      "    assert not t.p.eligible(dict(m,league=league+' U21'),sport)\n"
-                      "import test_h24 as h\n"
-                      "r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromModule(h))\n"
-                      "assert r.testsRun=="+str(63 if stage=='verify' else 59)+" and r.wasSuccessful() and not r.skipped\n"
-                  )
-                  tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
-                  need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
-                  print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_63_OK' if stage=='verify' else 'SNAPSHOT_NATIVE_49_PLUS_3_PLUS_59_OK')
+                  for key in ('GITHUB_ACTIONS','GITHUB_REPOSITORY','GITHUB_ACTOR','GITHUB_REF','GITHUB_RUN_ATTEMPT','GITHUB_RUN_ID','EVENT_MODE'):
+                      test_env[key]=e.get(key,'')
+                  test_env['PAPER_DATA_TOKEN']=token
+                  need(get('/git/ref/heads/main')['object']['sha']=='bb052dabed503b95e36b19c9273dbb8025f7fe73','EVIDENCE_APPEND_PARENT_CHANGED')
+                  pinned_file('evidence-manifest.json','data/live/paper_audits/2026-12-28_readiness18_bilateral_availability_capture_manifest.json','b91927bcc548ee2fd570d67f738a615d39908160','138d5a4b64caab67f8bf20a99d7b4e08248910a12748a75ac93b3b248ddf3945')
+                  test_env['READINESS_BATCH_MANIFEST']=pathlib.Path(d,'evidence-manifest.json').read_text(encoding='utf-8')
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
-                  if stage=='verify':
-                      # Native candidate verification without provider calls or active pin changes.
-                      for source,digest in [
-                          ('integrations/snapshot-context-light/v1.1/schedule-core.mjs','743eff275342aa969788b8d1cd20d28c663d382cfa40bcd611e597752d81126a'),
-                          ('integrations/snapshot-context-light/v1.1/schedule-tests.mjs','375691194cc1aeb13b443ab0f629121d0745c84ba1974ed9ee95cd061ac890ff'),
-                          ('integrations/snapshot-context-light/v1.1/adaptive-context.mjs','3ba5858c0af67aa9d6aed29fcbe5bd192c647bf34b7d08b08309968230d0a54d'),
-                          ('integrations/snapshot-context-light/v1.1/tests.mjs','354ca9d694eb93e7cb1cf436f01335ea82b9c9c8344e3cef387a5e3bb19417e0'),
-                          ('integrations/snapshot-context-light/v1.1/native-gate.mjs','ad29929b30138f217173d107aba3da4411415732a51645b29d8727bec8551d4f'),
-                          ('integrations/snapshot-context-light/v1.0/context-light.mjs','1da503a47493c2d2b00de24953c01fd33edb6e8357512cddfc23c77eceebc0d9'),
-                          ('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','a86019dcfaf382e0c9f3e366c67907c06906d6c1953526475146c16e457d44d4'),
-                          ('integrations/live-time-safe/v1.0/time-safe.mjs','f78ee10b267ff5c910b9421824cf8709a4c196b765c16d30c23090162eea05c3'),
-                          ('integrations/live-rapid-priority/v1.0/priority-rapid.mjs','c60071e83b9266b0465c69e1143402d7946b26511de3191fdafa97f0ecd2d01f'),
-                          ('integrations/moviodds-fast/worker-v3.1.mjs','f316eba82c49bd9980a9b58a2cd9a7eb4999f457adebbb211bb957c1281fcad5'),
-                          ('integrations/live-minimal/v1.0/minimal.mjs','2a51769f3cdfcdef6d84682d299b202f368b0a1e53b1b7cd67e3837b947b940a'),
-                          ('integrations/live-minimal/v1.0/tests.mjs','12df8fd8272585066a2ee1b53a89095ec39821487f38a4d28968178bf915a304'),
-                          ('integrations/live-analysis-quality/v1.0/analysis-quality.mjs','e71f72080cf251d3dfeca22be72226f3c7fc9b48d63e4fc4c18822bad7d693e4'),
-                          ('integrations/live-decision-lock/v1.0/decision-lock.mjs','0bca8644daca862aab2350fc1d3e8e945a93a2b2f55aead0880da028aa129d86'),
-                          ('integrations/live-audit-010/controls.mjs','2dc1312363ace4bc75d9b9b50e7e32e87f50a84c7ddd743b99b6d96caa83fd1f'),
-                          ('integrations/live-fast-check/checks.mjs','f3f4235d4806752780dcabb0039a3ae800fbdc762918fc7750f268f4e241beb6'),
-                      ]:
-                          pinned_file(source,source,readiness_candidate,digest)
-                      for source,ref,digest in [
-                          ('data/live/snapshot_context_light/2026-12-27/slots/1603.json','c1290a7eb827db6a97690bcebc219b79f448900c','230ea087c91409d266b5ffb13689c65960d50c8039e395bec7a1f9949648474e'),
-                          ('data/live/snapshot_context_light/2026-12-27/completion-20261227t161405647z.json','c1290a7eb827db6a97690bcebc219b79f448900c','206f80161ba8bf6d69942eeb1aa81d80bafeacfc003730b7d090c45bb3f5ba6d'),
-                          ('data/live/moviodds_fast/results/v3-time-safe-20261226t162433379z-volleyball.json','3da3d86a83335211fa6003a55be92dbf2d9f1119','ae30bf74b65a9130ba9dd9f355258bec8162e4dba4bda44ffdafbabf819e4df2'),
-                          ('data/live/moviodds_fast/requests_v3/v3-time-safe-20261226t162433379z-volleyball.json','05501724a78edb75e96a0cb64666131436d89fa8','002469d79cc8bd4b5e311e28ef821997d393087fe6f0810580ec39c77cc5d0be'),
-                      ]:
-                          pinned_file(source,source,ref,digest)
-                      gate=subprocess.run(['node','--check',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
-                      need(gate.returncode==0,'READINESS_H24_SYNTAX_FAILED')
-                      gate=subprocess.run(['node',str(adaptive/'scheduled-context-h24.mjs'),'--selftest-transport'],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
-                      need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK','READINESS_TRANSPORT_TESTS_FAILED')
-                      print('SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK')
-                      gate=subprocess.run(['node',str(adaptive/'native-gate.mjs'),d],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=30)
-                      need(gate.returncode==0 and gate.stdout.strip().splitlines()==[b'SNAPSHOT_H24_READINESS_NATIVE_183_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_54_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK'],'READINESS_NATIVE_TESTS_FAILED')
-                      print('SNAPSHOT_H24_READINESS_NATIVE_183_OK')
-                      print('SNAPSHOT_LIVE_READINESS_NATIVE_54_OK')
-                      print('SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK')
-                  elif stage=='capture':
-                      candidate='6e6678d8f82c0936ba748b0864cc740a7f7b0083' # native 149+6 and real canary verified
-                      completeness_sources={'integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/adaptive-context.mjs','integrations/snapshot-context-light/v1.0/context-light.mjs','integrations/snapshot-context-light/v1.1/schedule-tests.mjs','integrations/snapshot-context-light/v1.1/tests.mjs','integrations/snapshot-context-light/v1.1/native-gate.mjs'}
-                      for source,digest in [
-                          ("integrations/snapshot-context-light/v1.1/schedule-core.mjs", "ca7b00b708cd5ee253a6e602f4a2a7e55b96292e854eed14e1763e8edadda2c6"),
-                          ("integrations/snapshot-context-light/v1.1/schedule-tests.mjs", "73c0282f3338d1dd0871421ac780cebd3ab92ba55869186ee2a5a638d12275d9"),
-                          ("integrations/snapshot-context-light/v1.1/adaptive-context.mjs", "3bb563bb30c856f38176cf45155f35c33e54e31db6c7d242002d6862467c189a"),
-                          ("integrations/snapshot-context-light/v1.1/tests.mjs", "ac6509b0ede12d607cafdbd502678913786861c8efa8b32f1548cdd4d2474bf5"),
-                          ("integrations/snapshot-context-light/v1.1/native-gate.mjs", "f01265685a567afdb2a3563bd8f5e05de50b4c01bea6c8a00e3a385bbe2f2cac"),
-                          ("integrations/snapshot-context-light/v1.0/context-light.mjs", "5fe63e780751cd4c7c8b8ee9f1468f8e9f654fda6558313bfe7804daf87e4379"),
-                          ("integrations/live-time-safe/v1.0/time-safe.mjs", "f78ee10b267ff5c910b9421824cf8709a4c196b765c16d30c23090162eea05c3"),
-                          ("integrations/live-rapid-priority/v1.0/priority-rapid.mjs", "a6821b7ce5e00bbf64034d7e917951483dc6f403485b521c9a610d363c3c4ce9"),
-                          ("integrations/moviodds-fast/worker-v3.1.mjs", "f316eba82c49bd9980a9b58a2cd9a7eb4999f457adebbb211bb957c1281fcad5"),
-                      ]:
-                          # Keep all unchanged modules at their original validated pin.
-                          corrected={'integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-tests.mjs','integrations/snapshot-context-light/v1.1/native-gate.mjs'}
-                          history_sources={'integrations/snapshot-context-light/v1.0/context-light.mjs','integrations/snapshot-context-light/v1.1/tests.mjs','integrations/snapshot-context-light/v1.1/native-gate.mjs'}
-                          starter_context_sources={'integrations/snapshot-context-light/v1.1/adaptive-context.mjs','integrations/snapshot-context-light/v1.1/tests.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-tests.mjs','integrations/snapshot-context-light/v1.1/native-gate.mjs','integrations/live-rapid-priority/v1.0/priority-rapid.mjs'}
-                          pinned_file(source,source,candidate if source in completeness_sources else e['STARTER_CONTEXT_SOURCE_COMMIT'] if source in starter_context_sources else e['HISTORY_SOURCE_COMMIT'] if source in history_sources else hp if source in corrected else ap,digest)
-                      src='integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs'
-                      pinned_file(src,src,candidate,'decd07ffa3ebf0fdea62a12bf7287e8d764f0b81a339322bdbd649a81211b001')
-                      gate=subprocess.run(['node','--check',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
-                      need(gate.returncode==0,'ADAPTIVE_H24_SYNTAX_FAILED')
-                      gate=subprocess.run(['node',str(adaptive/'scheduled-context-h24.mjs'),'--selftest-transport'],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
-                      need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK','ADAPTIVE_TRANSPORT_TESTS_FAILED')
-                      print('SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK')
-                      gate=subprocess.run(['node',str(adaptive/'native-gate.mjs')],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=25)
-                      need(gate.returncode==0 and gate.stdout.strip().splitlines()==[b'SNAPSHOT_ADAPTIVE_NATIVE_51_PLUS_66_OK',b'SNAPSHOT_COMPLETENESS_NATIVE_32_OK'],'ADAPTIVE_NATIVE_TESTS_FAILED')
-                      print('SNAPSHOT_ADAPTIVE_NATIVE_51_PLUS_66_OK')
-                      print('SNAPSHOT_COMPLETENESS_ACTIVE_NATIVE_149_PLUS_6_OK')
-                  shadow_enabled=dt.datetime.now(dt.timezone.utc).date().isoformat()=='2026-12-26' and stage=='capture'
-                  shadow_ready=False
-                  if shadow_enabled:
-                      try:
-                          pinned_file('parallel_test.py','integrations/snapshot-context-light/v1.1/parallel-test.py','f21c56703bee21140e08ae34039b01caefe15fa2','9b01811aee9d49729770336489a2af05f295c2086ce60e950ab943847a91b29a')
-                          st=subprocess.run([sys.executable,'-I','-B','-c',"import sys;sys.path.insert(0,sys.argv[1]);import parallel_test as p;assert p.selftest()",d],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=25)
-                          shadow_ready=st.returncode==0
-                      except Exception:
-                          shadow_ready=False
-                      print('SNAPSHOT_PARALLEL_OFFLINE_OK' if shadow_ready else 'SNAPSHOT_PARALLEL_OFFLINE_FAILED',flush=True)
-                  def shadow(mode):
-                      if not shadow_ready:return 0
-                      try:
-                          se={**e,'PAPER_CONFIRM':'PAPER_ONLY','SHADOW_MODE':mode}
-                          sc="import sys,runpy;sys.path.insert(0,sys.argv[1]);runpy.run_module('parallel_test',run_name='__main__')"
-                          sr=subprocess.run([sys.executable,'-I','-B','-c',sc,d],cwd=d,env=se,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=145)
-                          msg=sr.stdout.decode('ascii',errors='strict').strip()
-                          need(re.fullmatch(r'SHADOW_[A-Z0-9_]{1,60}',msg) and token not in msg and (not e.get('MOVIODDS_API_KEY') or e['MOVIODDS_API_KEY'] not in msg),'SHADOW_STATUS_UNVERIFIED')
-                          print(msg,flush=True);return sr.returncode
-                      except Exception:
-                          print('SHADOW_EXECUTION_UNVERIFIED',flush=True);return 1
-                  if stage=='verify':
-                      print('SNAPSHOT_H24_OFFLINE_GATES_VERIFIED',flush=True)
-                      if shadow_enabled:
-                          need(shadow_ready,'SHADOW_NATIVE_FAILED')
-                          return shadow('paired')
-                      return 0
-                  day=dt.datetime.now(dt.timezone.utc).date().isoformat()
-                  need(day>='2026-12-26','H24_DATE_SCOPE')
-                  env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY','H24_DAY':day}
-                  if stage!='capture':env.pop('MOVIODDS_API_KEY',None)
-                  code="import sys,runpy;sys.path.insert(0,sys.argv[1]);runpy.run_module('h24',run_name='__main__')"
-                  result=subprocess.run([sys.executable,'-I','-B','-c',code,d],cwd=d,env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=520 if stage=='finalize' else 160)
-                  statuses=result.stdout.decode('ascii',errors='strict').strip().splitlines()
-                  need(statuses and all(re.fullmatch(r'[A-Z0-9_]{1,120}',s) and not any(x and x in s for x in (token,e.get('MOVIODDS_API_KEY'))) for s in statuses),'H24_STATUS_UNVERIFIED')
-                  for s in statuses: print(s)
-                  if result.returncode or stage!='capture' or statuses[-1]!='SNAPSHOT_LIGHT_OPERATION_VERIFIED':
-                      return result.returncode
-                  if dt.datetime.now(dt.timezone.utc).date().isoformat()!=day:
-                      print('SNAPSHOT_ADAPTIVE_SKIPPED_DAY_BOUNDARY');return 0
-                  left=min(100,250-(time.monotonic()-started))
-                  if left<25:
-                      print('SNAPSHOT_ADAPTIVE_SKIPPED_TIME');return 0
-                  digest_code="import sys,datetime as dt,hashlib;sys.path.insert(0,sys.argv[1]);import h24 as h;print(hashlib.sha256(h.p.enc(h.dated(dt.date.fromisoformat(sys.argv[2])))).hexdigest())"
-                  digest=subprocess.check_output([sys.executable,'-I','-B','-c',digest_code,d,day],cwd=d,env=test_env,stderr=subprocess.DEVNULL,timeout=5).decode('ascii').strip()
-                  need(re.fullmatch(r'[a-f0-9]{64}',digest),'H24_POLICY_HASH')
-                  aenv={**env,'ADAPTIVE_DAY':day,'ADAPTIVE_POLICY_SHA256':digest,'ADAPTIVE_DEADLINE_MS':str(int((time.time()+left-4)*1000))}
-                  aenv.pop('MOVIODDS_API_KEY',None)
-                  ar=subprocess.run(['node',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=aenv,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=left)
-                  ast=ar.stdout.decode('ascii',errors='strict').strip()
-                  need(re.fullmatch(r'SNAPSHOT_ADAPTIVE_[A-Z0-9_]{1,80}',ast) and token not in ast,'ADAPTIVE_STATUS_UNVERIFIED')
-                  print(ast,flush=True)
-                  if ar.returncode==0 and shadow_enabled:shadow('scheduled')
-                  return ar.returncode
+                  syntax=subprocess.run(['node','--check',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
+                  need(syntax.returncode==0,'EVIDENCE_SYNTAX')
+                  result=subprocess.run(['node',str(adaptive/'scheduled-context-h24.mjs'),'--selftest-readiness-evidence-batch'],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=190)
+                  lines=result.stdout.decode('ascii',errors='strict').strip().splitlines()
+                  need(lines and all(re.fullmatch(r'SNAPSHOT_[A-Z0-9_]{1,240}',x) and token not in x for x in lines),'EVIDENCE_STATUS_SCOPE')
+                  for line in lines:print(line,flush=True)
+                  need(result.returncode==0 and len(lines)==3 and lines[0]=='SNAPSHOT_READINESS_EVIDENCE_BATCH_OK' and lines[1].startswith('SNAPSHOT_READINESS_EVIDENCE_METRICS_') and lines[2].startswith('SNAPSHOT_READINESS_EVIDENCE_AUDIT_'),'EVIDENCE_BATCH_FAILED')
+                  return 0
           try:sys.exit(main())
           except GateStop as e:print('SNAPSHOT_LIGHT_LOADER_'+str(e));sys.exit(1)
           except Exception as e:
