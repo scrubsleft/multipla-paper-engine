@@ -139,9 +139,9 @@ jobs:
                       hd='99777fe797e4751d2fae206161fc4db2eb3e6c9f208aa158ec1b13cac01fb851'
                       td='68683663089ec82396d0d83693ed95f06cc2107798f90e129b0e9d6e400bb7c4'
                       h24_test_count=91
-                  # Verify UTC rollover without changing scheduled capture/finalize pins.
+                  # Native-verified rollover is shared by capture, verify and finalize.
                   rollover_ref='eec2dd502384b14f7b7e3c17221cc9e6f47a710e'
-                  if stage=='verify':
+                  if recovery_candidate:
                       traffic_count=240
                       pp=ch=tp=rollover_ref
                       pd='65e0ef2767c79416d38f2dc187af61a5ece53a8ff798be4ff9fd0e78ce23d5bb'
@@ -251,7 +251,7 @@ jobs:
                               'integrations/snapshot-context-light/v1.1/native-gate.mjs':'711fdfb82ff6386762d37e440b5b9c273353db0960c3b0a9d0ff045388c232c2',
                               'integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs':'6c35ae772dfb15260cecd0fb7cc3f89746e9270c47dc54550d1a7c059f21ce64',
                           }
-                          if stage=='verify' and source in rollover_pins:
+                          if recovery_candidate and source in rollover_pins:
                               pinned_file(source,source,rollover_ref,rollover_pins[source])
                           elif recovery_candidate and source in recovery_pins:
                               pinned_file(source,source,recovery_ref,recovery_pins[source])
@@ -323,10 +323,13 @@ jobs:
                   need(day>='2026-12-26','H24_DATE_SCOPE')
                   env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY','H24_DAY':day}
                   env.pop('H24_ARCHIVE_CATCHUP',None)
-                  # Owner-requested bounded prospective trial on the already existing H24 schedule.
-                  # Always retain compatible finalization/readers; no new slots or request reservation.
-                  if stage=='capture' and event=='schedule' and day=='2026-12-28':
+                  env.pop('H24_ARCHIVE_ROLLOVER',None)
+                  # Continuing PAPER_ONLY operational trial; keep one compatible
+                  # policy across approved captures and UTC boundaries.
+                  # No new slots, reservation, G1 decision or Worker deployment.
+                  if stage=='capture' and day>='2026-12-28':
                       env['H24_ARCHIVE_CATCHUP']='PAPER_ONLY'
+                      env['H24_ARCHIVE_ROLLOVER']='PAPER_ONLY'
                       print('SNAPSHOT_H24_QUOTE_ARCHIVE_RECOVERY_TRIAL',flush=True)
                   if stage!='capture':env.pop('MOVIODDS_API_KEY',None)
                   code="import sys,runpy;sys.path.insert(0,sys.argv[1]);runpy.run_module('h24',run_name='__main__')"
