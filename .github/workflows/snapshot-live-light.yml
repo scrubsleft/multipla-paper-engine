@@ -209,6 +209,14 @@ jobs:
                       ('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',tp,td),
                   ]:
                       pinned_file(dst,source,ref,digest)
+                  # Owner-approved five-sport candidate: verify only; recurring production pins unchanged.
+                  evolution_verify=stage=='verify'
+                  if evolution_verify:
+                      evolution_ref='b97ca3e6c04ce1d0d18b8eb47ede5ff11b4b5a35'
+                      pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',evolution_ref,'2f47ee862cd110fdebcfc8849163426adebdf5a56b68642171a40789d24aaec1')
+                      pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',evolution_ref,'2fcc95e7c8f4f83f4f6eb5e6e7be73b74a5305d347c44e3c61224a3f23750b27')
+                      pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',evolution_ref,'f9d37d21395e0c33d6ece4c45e3c7856a8d08eddc292ccc89034736363933bb6')
+                      h24_test_count=120
                   test_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
                   test_code=(
                       "import sys,unittest\n"
@@ -405,22 +413,37 @@ jobs:
                           ('data/live/snapshot_context_light/2026-12-27/completion-20261227t200126000z.json','4642037fe678e9f732629054bc8d2006078b3bbb','1176cafa0f7fbc836018145b98f26fb557987e014bfd074f3ca1f01312021180'),
                       ]:
                           pinned_file(source,source,ref,digest)
+                      if evolution_verify:
+                          pinned_file('integrations/live-evolutivo/evolution.mjs','integrations/live-evolutivo/evolution.mjs',evolution_ref,'b9257009a5338a73c539061c020e3c9f014cce5192f7eb3de82f390d91b12973')
+                          pinned_file('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs',evolution_ref,'abaacbb7f6e6ce3b40a186c4cd4ae90df6ab090b9d4edbfa449958559c35f833')
+                          pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',evolution_ref,'dcbab64b550a50a7139c3b7a45be5e8d07ba5355db7d94c507468ce833f70084')
+                          pinned_file('integrations/snapshot-context-light/v1.1/schedule-tests.mjs','integrations/snapshot-context-light/v1.1/schedule-tests.mjs',evolution_ref,'a912f99f2895fe78a45dfa14a2c00c49138780c27a72856bfb82a3197a15a4a5')
+                          pinned_file('integrations/snapshot-context-light/v1.1/native-gate.mjs','integrations/snapshot-context-light/v1.1/native-gate.mjs',evolution_ref,'5b30d1d3c14cc56ed51d318084361a245be0b53022c5765aa6a86b453f24a6c8')
+                          pinned_file('integrations/live-rapid-priority/v1.0/priority-rapid.mjs','integrations/live-rapid-priority/v1.0/priority-rapid.mjs',evolution_ref,'f05c2451dbeabf66d4dfe0f1fbf675a2096654ae8963cd93c829b8516c8c15da')
+                          pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',evolution_ref,'1136cb499f1486700765576088264e19e8caba3efa865f9e1ad15d85650b14f4')
+                          pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',evolution_ref,'939c72ccf40f3a8a248b5da7b914dda263217b80994d222986eda0b74f9e344b')
+                          pinned_file('live-evolution-replay-1543.json','slots/1543/report.json','81e7dcf3a67c9ce25985fe7bcba20f2fbcd0be10','c463725d2cebe74f9e90be498d95d787460078ef6ccc485ebc743b55609dcced')
                       gate=subprocess.run(['node','--check',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
                       need(gate.returncode==0,'READINESS_H24_SYNTAX_FAILED')
                       gate=subprocess.run(['node',str(adaptive/'scheduled-context-h24.mjs'),'--selftest-transport'],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
                       need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK','READINESS_TRANSPORT_TESTS_FAILED')
                       print('SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK')
                       gate=subprocess.run(['node',str(adaptive/'native-gate.mjs'),d],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=30)
-                      need(gate.returncode==0 and gate.stdout.strip().splitlines()==[('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_'+str(traffic_count)+'_OK').encode(),b'SNAPSHOT_RECEIPT_PAGE_NATIVE_12_OK',b'SNAPSHOT_ARCHIVE_SCOPE_NATIVE_12_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_54_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK',b'SNAPSHOT_REAL_COMPLETION_PLANNING_NATIVE_13_OK',b'SNAPSHOT_REAL_PREKICKOFF_HANDOFF_NATIVE_27_OK',b'SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_32_OK',b'SNAPSHOT_REAL_AVAILABILITY_VERSION_NATIVE_20_OK'],'READINESS_NATIVE_TESTS_FAILED')
+                      expected_gate=[('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_'+str(traffic_count)+'_OK').encode(),b'SNAPSHOT_RECEIPT_PAGE_NATIVE_12_OK',b'SNAPSHOT_ARCHIVE_SCOPE_NATIVE_12_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_54_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK',b'SNAPSHOT_REAL_COMPLETION_PLANNING_NATIVE_13_OK',b'SNAPSHOT_REAL_PREKICKOFF_HANDOFF_NATIVE_27_OK',b'SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_32_OK',b'SNAPSHOT_REAL_AVAILABILITY_VERSION_NATIVE_20_OK']
+                      if evolution_verify:expected_gate=[('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_'+str(traffic_count)+'_OK').encode(),b'SNAPSHOT_RECEIPT_PAGE_NATIVE_12_OK',b'SNAPSHOT_ARCHIVE_SCOPE_NATIVE_12_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_55_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK',b'SNAPSHOT_REAL_COMPLETION_PLANNING_NATIVE_13_OK',b'SNAPSHOT_REAL_PREKICKOFF_HANDOFF_NATIVE_27_OK',b'SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_34_OK',b'SNAPSHOT_REAL_AVAILABILITY_VERSION_NATIVE_20_OK',b'SNAPSHOT_FIVE_SPORT_EVOLUTION_NATIVE_33_OK',b'SNAPSHOT_REAL_SCORE_AUTHORITY_1543_OK']
+                      need(gate.returncode==0 and gate.stdout.strip().splitlines()==expected_gate,'READINESS_NATIVE_TESTS_FAILED')
                       print('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_'+str(traffic_count)+'_OK')
                       print('SNAPSHOT_RECEIPT_PAGE_NATIVE_12_OK')
                       print('SNAPSHOT_ARCHIVE_SCOPE_NATIVE_12_OK')
-                      print('SNAPSHOT_LIVE_READINESS_NATIVE_54_OK')
+                      print('SNAPSHOT_LIVE_READINESS_NATIVE_55_OK' if evolution_verify else 'SNAPSHOT_LIVE_READINESS_NATIVE_54_OK')
                       print('SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK')
                       print('SNAPSHOT_REAL_COMPLETION_PLANNING_NATIVE_13_OK')
                       print('SNAPSHOT_REAL_PREKICKOFF_HANDOFF_NATIVE_27_OK')
-                      print('SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_32_OK')
+                      print('SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_34_OK' if evolution_verify else 'SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_32_OK')
                       print('SNAPSHOT_REAL_AVAILABILITY_VERSION_NATIVE_20_OK')
+                      if evolution_verify:
+                          print('SNAPSHOT_FIVE_SPORT_EVOLUTION_NATIVE_33_OK')
+                          print('SNAPSHOT_REAL_SCORE_AUTHORITY_1543_OK')
                       # Prior immutable storage replay verified at run 52186745056; no repeat needed.
                   shadow_enabled=dt.datetime.now(dt.timezone.utc).date().isoformat()=='2026-12-26' and stage=='capture'
                   shadow_ready=False
