@@ -165,9 +165,9 @@ jobs:
                       hd='35651760d66984d79d26c62404ce7765fca3a1ea4c61a8433c006835e9d6c042'
                       td='551810538c9c3f1763ee6c7b88c2e187d78a3185d1db0cbee89a98863e95e27e'
                       h24_test_count=104
-                  # Release candidate only: verify without changing active capture.
+                  # Native and real-replay verified release: production PAPER_ONLY, not analytical certification.
                   release_ref='d6becf1901979c5a10986be867527bef1f89861e'
-                  if stage=='verify':
+                  if recovery_candidate:
                       pp=ch=tp=release_ref
                       pd='12e5eaf4854ef476c9254e0c877f50882d71b43c3c38c54cd13017e9f90c7b3e'
                       hd='ce6e92c101cd1492e57b2dea9c697a81ad173714183d41c547b4e8b054d086b5'
@@ -298,7 +298,7 @@ jobs:
                               'integrations/snapshot-context-light/v1.1/schedule-tests.mjs':'3945c2e63f3edeab91bc360c8682077bf746d665ea53c8d3577bb4d601293abc',
                               'integrations/snapshot-context-light/v1.1/native-gate.mjs':'ec93f9423f49310fef38f1f47d3080f503f28c2a43145efe98659a2391e6ff06',
                           }
-                          if stage=='verify' and source in release_pins:
+                          if recovery_candidate and source in release_pins:
                               pinned_file(source,source,release_ref,release_pins[source])
                           elif recovery_candidate and source in closing_pins:
                               pinned_file(source,source,closing_ref,closing_pins[source])
@@ -375,13 +375,14 @@ jobs:
                   env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY','H24_DAY':day}
                   env.pop('H24_ARCHIVE_CATCHUP',None)
                   env.pop('H24_ARCHIVE_ROLLOVER',None)
-                  # Continuing PAPER_ONLY operational trial; keep one compatible
-                  # policy across approved captures and UTC boundaries.
+                  # Production PAPER_ONLY collection release; operational acceptance remains separate.
+                  # Keep one compatible policy across approved captures and UTC boundaries.
                   # No new slots, reservation, G1 decision or Worker deployment.
                   if stage=='capture' and day>='2026-12-28':
                       env['H24_ARCHIVE_CATCHUP']='PAPER_ONLY'
                       env['H24_ARCHIVE_ROLLOVER']='PAPER_ONLY'
                       print('SNAPSHOT_H24_QUOTE_ARCHIVE_RECOVERY_TRIAL',flush=True)
+                      print('SNAPSHOT_H24_PRODUCTION_RELEASE_PAPER_ONLY',flush=True)
                   if stage!='capture':env.pop('MOVIODDS_API_KEY',None)
                   code="import sys,runpy;sys.path.insert(0,sys.argv[1]);runpy.run_module('h24',run_name='__main__')"
                   result=subprocess.run([sys.executable,'-I','-B','-c',code,d],cwd=d,env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=520 if stage=='finalize' else 160)
