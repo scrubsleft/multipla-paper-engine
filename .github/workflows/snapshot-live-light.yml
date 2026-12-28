@@ -243,7 +243,7 @@ jobs:
                       h24_test_count=127
                   # Residual archive correction: offline verification first.
                   if stage=='verify':
-                      archive_residual_ref='2256dc311b4e7d2e46b39d9305c8934dd71a6244'
+                      archive_residual_ref='615462ba7fb8a9018c3e7a448d4fa53cdff0b22f'
                       pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',archive_residual_ref,'566b52a94641e88e5a04a0ad326945593968a0a2072e65c94609c3c7cebc51a9')
                       pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',archive_residual_ref,'4f0972ed0f47435c1124a092390161bd00c83364be9c990236b6ebbb5a97329b')
                       pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',archive_residual_ref,'5813065c205484908284e2c87a1e25e8baa2c835382c86ff389368bb01178930')
@@ -504,7 +504,7 @@ jobs:
                           pinned_file('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs',capacity_ref,'57d7bef7d1db61d689038ff675ada3b7cfb065d98de0e90d5f25ba6cab74fd33')
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',capacity_ref,'3e2e8bac4f5efc2637a6062698f9116d799f59a0762e6cb79fb1973e87db59e4')
                       if stage=='verify':
-                          pinned_file('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs',archive_residual_ref,'8043905f0ec74169cabba382677884a9de7ff69ed21ab1f9b9cae3789aefee06')
+                          pinned_file('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs',archive_residual_ref,'0d6805f8b42150840bfb6342736bce504c1a14c2b07b8d36137ab688644c55ef')
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',archive_residual_ref,'8d23f150511ace7d05969442a1142c67bcb4157d716b0cff74ec2680af3d446c')
                           cc=(
                               'import {readFileSync} from "node:fs";'
