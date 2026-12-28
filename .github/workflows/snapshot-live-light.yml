@@ -702,8 +702,8 @@ jobs:
                           if rr['passed']!=rr['total']:
                               print('SNAPSHOT_TREND_REBIND_FAILED_'+str(rr['passed'])+'_OF_'+str(rr['total']))
                               for failure in rr.get('failures',[]):print('SNAPSHOT_TREND_REBIND_CASE_'+re.sub(r'[^A-Z0-9]+','_',failure.upper())[:100])
-                          need(rr['total']==16 and rr['passed']==16 and rr['retrospective_only'] is True and rr['decisions']==0 and rr['old_distinct']==4 and rr['extra_rebind_reads']==0,'TREND_REBIND_REPLAY_RESULT')
-                          print('SNAPSHOT_REAL_TREND_REBIND_16_OK')
+                          need(rr['total']==17 and rr['passed']==17 and rr['retrospective_only'] is True and rr['decisions']==0 and rr['old_distinct']==4 and rr['extra_rebind_reads']==0,'TREND_REBIND_REPLAY_RESULT')
+                          print('SNAPSHOT_REAL_TREND_REBIND_17_OK')
                           print('SNAPSHOT_REAL_TREND_REBIND_METRICS_'+str(rr['old_distinct'])+'_'+str(rr['new_distinct'])+'_'+str(rr['extra_rebind_reads']))
                       # Prior immutable storage replay verified at run 52186745056; no repeat needed.
                   shadow_enabled=dt.datetime.now(dt.timezone.utc).date().isoformat()=='2026-12-26' and stage=='capture'
