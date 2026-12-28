@@ -222,18 +222,21 @@ jobs:
                   ]:
                       pinned_file(dst,source,ref,digest)
                   # Owner-approved candidate in offline gate and bounded prospective trial.
-                  # Cleanup and captures outside the trial retain the original production pins.
+                  # Captures outside the trial retain the original production pins.
+                  # Daily cleanup keeps the tested mixed-format decoder after the trial.
                   evolution_trial=stage=='capture' and trial_slot is not None
-                  evolution_verify=stage=='verify' or evolution_trial
+                  evolution_verify=stage=='verify' or evolution_trial or stage=='finalize'
                   if evolution_verify:
                       evolution_ref='b97ca3e6c04ce1d0d18b8eb47ede5ff11b4b5a35'
                       pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',evolution_ref,'2f47ee862cd110fdebcfc8849163426adebdf5a56b68642171a40789d24aaec1')
                       pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',evolution_ref,'2fcc95e7c8f4f83f4f6eb5e6e7be73b74a5305d347c44e3c61224a3f23750b27')
                       pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',evolution_ref,'f9d37d21395e0c33d6ece4c45e3c7856a8d08eddc292ccc89034736363933bb6')
                       h24_test_count=120
-                  # Capacity correction: offline-only candidate. Scheduled capture
-                  # and cleanup continue using their existing immutable pins.
-                  if stage=='verify':
+                  # Native and mixed-retention verified capacity correction.
+                  # Apply only in the existing bounded trial; always retain the
+                  # compatible finalizer for immutable compressed receipts.
+                  capacity_enabled=evolution_verify
+                  if capacity_enabled:
                       capacity_ref='85452d3ff2a3be5579105ea53bb49fe1399531f1'
                       pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',capacity_ref,'bfc3104c8eca15d1ebc5006649bdc013c5582af2f8593c53801c72c94b4d6740')
                       pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',capacity_ref,'f84dd59abffaddd12e26c0926aa6afeb78f2b8831be5c11c7b990ba6fbeb587c')
@@ -461,9 +464,10 @@ jobs:
                           pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',evolution_ref,'1136cb499f1486700765576088264e19e8caba3efa865f9e1ad15d85650b14f4')
                           pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',evolution_ref,'939c72ccf40f3a8a248b5da7b914dda263217b80994d222986eda0b74f9e344b')
                           pinned_file('live-evolution-replay-1543.json','slots/1543/report.json','81e7dcf3a67c9ce25985fe7bcba20f2fbcd0be10','c463725d2cebe74f9e90be498d95d787460078ef6ccc485ebc743b55609dcced')
-                      if stage=='verify':
+                      if capacity_enabled:
                           pinned_file('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs',capacity_ref,'57d7bef7d1db61d689038ff675ada3b7cfb065d98de0e90d5f25ba6cab74fd33')
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',capacity_ref,'3e2e8bac4f5efc2637a6062698f9116d799f59a0762e6cb79fb1973e87db59e4')
+                      if stage=='verify':
                           cc=(
                               'import {readFileSync} from "node:fs";'
                               'import {provisionalRows,same} from "./integrations/snapshot-context-light/v1.1/schedule-core.mjs";'
@@ -540,6 +544,7 @@ jobs:
                       if evolution_trial_slot()!=trial_slot:
                           print('SNAPSHOT_FIVE_SPORT_ACCEPTANCE_SKIPPED_SLOT_CHANGED');return 0
                       print('SNAPSHOT_FIVE_SPORT_PROSPECTIVE_TRIAL_'+trial_slot,flush=True)
+                      print('SNAPSHOT_PROVISIONAL_CAPACITY_TRIAL_'+trial_slot,flush=True)
                   day=dt.datetime.now(dt.timezone.utc).date().isoformat()
                   need(day>='2026-12-26','H24_DATE_SCOPE')
                   env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY','H24_DAY':day}
