@@ -193,6 +193,14 @@ jobs:
                       hd='6e54987ea199f6781d75ad80af71b0f2cff240bdefd085dbbe99cb73c21f0f23'
                       td='c8b9e41e54b3155e50ada47ed7e2f220f8fe7cb72879943ff47ee24b4fbfe13d'
                       h24_test_count=110
+                  # Versioned competition registry candidate: verify only.
+                  registry_candidate_ref='646cc22627f89e9a45b5f5400b32646c300dd45d'
+                  if stage=='verify':
+                      ch=tp=registry_candidate_ref
+                      hd='38c1a041fe31c15ecf01859f468ffe7aacf94518f75319a51652886337904ace'
+                      td='8b6fe8c0e89e8cd400c10015770583e88bb90a852de7a67692739d1c30cac939'
+                      h24_test_count=116
+                      pinned_file('competition-registry.json','integrations/snapshot-context-light/v1.1/competition-registry.json',registry_candidate_ref,'9038f36f5495ec60aa595ac9e7c0a2f10762fcfa68af08651fd253b84674a970')
                   for dst,source,ref,digest in [
                       ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',pp,pd),
                       ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
