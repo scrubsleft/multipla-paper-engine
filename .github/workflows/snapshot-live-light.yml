@@ -79,8 +79,6 @@ jobs:
                   if anchor.date()!=at.date():return None
                   slot_start=anchor.replace(minute=anchor.minute//10*10+3,second=0,microsecond=0)
                   if not (dt.datetime(2026,12,28,16,43,tzinfo=dt.timezone.utc)<=slot_start<dt.datetime(2026,12,30,0,0,tzinfo=dt.timezone.utc)):return None
-                  # Owner-authorized real capacity acceptance in one existing slot only.
-                  if event=='push' and slot_start==dt.datetime(2026,12,28,18,23,tzinfo=dt.timezone.utc):return '1823'
                   if event=='schedule' and e.get('EVENT_SCHEDULE')=='3,13,23,33,43,53 * * * *':return slot_start.strftime('%H%M')
                   if event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY' and e.get('MANUAL_STAGE')=='capture':return slot_start.strftime('%H%M')
                   return None
@@ -91,7 +89,7 @@ jobs:
                   need(schedule in ('3,13,23,33,43,53 * * * *','15 0 * * *'),'SCHEDULE_SCOPE')
                   stage='capture' if schedule.startswith('3,') else 'finalize'
               elif event=='push':
-                  stage='capture' if trial_slot=='1823' else 'verify' # single dated acceptance; otherwise offline only
+                  stage='verify' # publication-triggered offline gate only, no provider or cleanup
               else:
                   need(event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY')
                   stage=e['MANUAL_STAGE']
@@ -344,10 +342,27 @@ jobs:
                           "    (root/('capacity-packed-'+slot+'.json')).write_bytes(h.p.enc(j))\n"
                           "    print('H24_CAPACITY_REPLAY_'+slot+'_'+str(len(raw))+'_'+str(size)+'_'+str(len(old)))\n"
                       )
+                  if stage=='verify':
+                      # Immutable first actual compressed report; no provider call.
+                      pinned_file('capacity-real-1823.json','slots/1823/report.json','119bcfcb48f3b887be9ed192306c4c8a035a108f','d062d72ee6267229450327d1c59445d19f8d9949c4070e3fb9a194f4de6b6204')
+                      test_code+=(
+                          "import pathlib\n"
+                          "raw=pathlib.Path(sys.argv[1],'capacity-real-1823.json').read_bytes();j=h.p.strict(raw)\n"
+                          "rows=h.p.provisional_rows(j);assert len(rows)==79 and j['provisional_retained_count']==79 and j['provisional_omitted_count']==0\n"
+                          "assert all(r.get('eligible_for_g1') is False for r in rows)\n"
+                          "repacked=h.p.pack_provisional_observations(rows);assert repacked is not None and h.p.provisional_rows(repacked)==rows\n"
+                          "assert repacked['provisional_stats_pack']['rows_sha256']==j['provisional_stats_pack']['rows_sha256']\n"
+                          "old=dict(j,provisional_observations=rows);old.pop('provisional_stats_pack');before=len(h.p.enc(old));assert before>len(raw)\n"
+                          "assert j['provider_attempt_count']==len(j['attempts'])<=j['claim']['reserved_rest']==12\n"
+                          "assert j['quote_archive_capacity_deferred'] is True and not j.get('quote_archive_backlog_summary_partial',False)\n"
+                          "assert len(j['quote_archive_backlog'])==len(j['quote_archive_checkpoint'])==38\n"
+                          "assert j['status']=='PARTIAL' and any(a['status']=='DECODED_CAP' for a in j['attempts']) and any(a['status']=='QUOTE_ARCHIVE_REPORT_CAP' for a in j['attempts'])\n"
+                          "print('H24_CAPACITY_REAL_1823_'+str(before)+'_'+str(len(raw))+'_'+str(len(rows)))\n"
+                      )
                   tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.PIPE if stage=='verify' else subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
                   if stage=='verify':
                       for line in tested.stdout.decode('ascii',errors='ignore').splitlines():
-                          if re.fullmatch(r'(?:H24_TEST_(?:COUNT_\d+|FAILED_TEST_[A-Z0-9_]{1,100})|H24_CATALOG_REPLAY_\d{4}_\d+_\d+_\d+_\d+_\d+|H24_ARCHIVE_REPLAY_\d{4}_\d+_\d+|H24_MARKET_REPLAY_\d{4}_\d+_\d+_\d+|H24_CAPACITY_REPLAY_\d{4}_\d+_\d+_\d+)',line):print(line,flush=True)
+                          if re.fullmatch(r'(?:H24_TEST_(?:COUNT_\d+|FAILED_TEST_[A-Z0-9_]{1,100})|H24_CATALOG_REPLAY_\d{4}_\d+_\d+_\d+_\d+_\d+|H24_ARCHIVE_REPLAY_\d{4}_\d+_\d+|H24_MARKET_REPLAY_\d{4}_\d+_\d+_\d+|H24_CAPACITY_REPLAY_\d{4}_\d+_\d+_\d+|H24_CAPACITY_REAL_\d{4}_\d+_\d+_\d+)',line):print(line,flush=True)
                   need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
                   print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_'+str(h24_test_count)+'_OK')
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
@@ -482,6 +497,8 @@ jobs:
                               'if(provisionalRows(bad)!==null)throw Error("digest");'
                               'const bad2=structuredClone(packed);const row=bad2.provisional_observations.find(r=>r.stats_storage);row.id="999999999";'
                               'if(provisionalRows(bad2)!==null)throw Error("binding");}'
+                              'const actual=JSON.parse(readFileSync("capacity-real-1823.json"));const rows=provisionalRows(actual);'
+                              'if(!rows||rows.length!==79||!rows.every(r=>r.eligible_for_g1===false))throw Error("real packed receipt");'
                               'console.log("SNAPSHOT_PROVISIONAL_CAPACITY_JS_REPLAY_12_OK");'
                           )
                           cg=subprocess.run(['node','--input-type=module','-e',cc],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
