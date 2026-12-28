@@ -182,6 +182,10 @@ jobs:
                       td='ae35a9468d41aaf09dc191420375815b9f26aa7cc2f85b756be634708d0c0c07'
                       h24_test_count=109
                       traffic_count=250
+                  # Verified-Unicode transport candidate: verification only, never dispatch or deploy.
+                  unicode_client_ref='bf9484da788276fb8abb081706af1cf8a1171536'
+                  if stage=='verify':
+                      traffic_count=252
                   for dst,source,ref,digest in [
                       ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',pp,pd),
                       ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
@@ -311,7 +315,14 @@ jobs:
                               'integrations/snapshot-context-light/v1.1/schedule-tests.mjs':'02dea597e61f5a8b1e7484ff7321e56fe6e165fdee5ff37996e22b980e00f2f1',
                               'integrations/snapshot-context-light/v1.1/native-gate.mjs':'71bee2c98a1985106f32a984fe2f3b175c14c9740d9ade1509887f4311e6f54b',
                           }
-                          if recovery_candidate and source in residual_pins:
+                          unicode_client_pins={
+                              'integrations/moviodds-fast/worker-v3.1.mjs':'bf14b5c66f38519c2d9140c1972615ecb4ca05813aa1fb81da3cb9d2021ae972',
+                              'integrations/snapshot-context-light/v1.1/schedule-tests.mjs':'9576743668ea8273dd613b3de3f4e29f37d4c48e65634c36cb343ed0a5c90435',
+                              'integrations/snapshot-context-light/v1.1/native-gate.mjs':'8c5ada3c6f5d8ccf15b19e513091889fa61f26ffe0c2d22886bdf4b6149f964d',
+                          }
+                          if stage=='verify' and source in unicode_client_pins:
+                              pinned_file(source,source,unicode_client_ref,unicode_client_pins[source])
+                          elif recovery_candidate and source in residual_pins:
                               pinned_file(source,source,residual_ref,residual_pins[source])
                           elif recovery_candidate and source in release_pins:
                               pinned_file(source,source,release_ref,release_pins[source])
@@ -382,6 +393,13 @@ jobs:
                       except Exception:
                           print('SHADOW_EXECUTION_UNVERIFIED',flush=True);return 1
                   if stage=='verify':
+                      # Test the actual atomic-counter Worker variant separately.
+                      unicode_worker_ref='e2d6e4896360a39d19a2ca578cbeafa22c7395ee'
+                      pinned_file('unicode-worker/worker-v3.1.mjs','integrations/moviodds-fast/worker-v3.1.mjs',unicode_worker_ref,'b6d8af6a266441e1cd9f9dbfcf4924401a1800237feca9512d08776e65b71b1c')
+                      pinned_file('unicode-worker/tests-v3.1.mjs','integrations/moviodds-fast/tests-v3.1.mjs',unicode_worker_ref,'6af59168389f32aa92cc11c2c460f3aba998f2187539ea06c1849cd0f85a6b73')
+                      utest=subprocess.run(['node',str(pathlib.Path(d,'unicode-worker/tests-v3.1.mjs'))],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=30)
+                      need(utest.returncode==0 and utest.stdout.decode('utf-8').splitlines()[-1]=='TOTAL 37','WORKER_UNICODE_CANDIDATE_NATIVE_FAILED')
+                      print('WORKER_UNICODE_CANDIDATE_NATIVE_37_OK',flush=True)
                       print('SNAPSHOT_H24_OFFLINE_GATES_VERIFIED',flush=True)
                       print('SNAPSHOT_H24_INCREMENTAL_QUOTE_ARCHIVE_NATIVE_VERIFIED',flush=True)
                       return 0
