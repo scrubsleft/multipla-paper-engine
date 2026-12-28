@@ -241,8 +241,10 @@ jobs:
                       pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',capacity_ref,'bfc3104c8eca15d1ebc5006649bdc013c5582af2f8593c53801c72c94b4d6740')
                       pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',capacity_ref,'f84dd59abffaddd12e26c0926aa6afeb78f2b8831be5c11c7b990ba6fbeb587c')
                       h24_test_count=127
-                  # Residual archive correction: offline verification first.
-                  if stage=='verify':
+                  # Residual archive correction: native and cross-language gate verified.
+                  # Only existing bounded trial captures, offline checks and compatible finalizer.
+                  archive_residual_enabled=evolution_verify
+                  if archive_residual_enabled:
                       archive_residual_ref='615462ba7fb8a9018c3e7a448d4fa53cdff0b22f'
                       pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',archive_residual_ref,'566b52a94641e88e5a04a0ad326945593968a0a2072e65c94609c3c7cebc51a9')
                       pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',archive_residual_ref,'4f0972ed0f47435c1124a092390161bd00c83364be9c990236b6ebbb5a97329b')
@@ -503,9 +505,10 @@ jobs:
                       if capacity_enabled:
                           pinned_file('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs',capacity_ref,'57d7bef7d1db61d689038ff675ada3b7cfb065d98de0e90d5f25ba6cab74fd33')
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',capacity_ref,'3e2e8bac4f5efc2637a6062698f9116d799f59a0762e6cb79fb1973e87db59e4')
-                      if stage=='verify':
+                      if archive_residual_enabled:
                           pinned_file('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs',archive_residual_ref,'0d6805f8b42150840bfb6342736bce504c1a14c2b07b8d36137ab688644c55ef')
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',archive_residual_ref,'8d23f150511ace7d05969442a1142c67bcb4157d716b0cff74ec2680af3d446c')
+                      if stage=='verify':
                           cc=(
                               'import {readFileSync} from "node:fs";'
                               'import {provisionalRows,same,quoteOverflowRows,archivePriceRows} from "./integrations/snapshot-context-light/v1.1/schedule-core.mjs";'
@@ -592,6 +595,7 @@ jobs:
                           print('SNAPSHOT_FIVE_SPORT_ACCEPTANCE_SKIPPED_SLOT_CHANGED');return 0
                       print('SNAPSHOT_FIVE_SPORT_PROSPECTIVE_TRIAL_'+trial_slot,flush=True)
                       print('SNAPSHOT_PROVISIONAL_CAPACITY_TRIAL_'+trial_slot,flush=True)
+                      print('SNAPSHOT_QUOTE_OVERFLOW_TRIAL_'+trial_slot,flush=True)
                   day=dt.datetime.now(dt.timezone.utc).date().isoformat()
                   need(day>='2026-12-26','H24_DATE_SCOPE')
                   env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY','H24_DAY':day}
