@@ -234,10 +234,10 @@ jobs:
                   # Capacity correction: offline-only candidate. Scheduled capture
                   # and cleanup continue using their existing immutable pins.
                   if stage=='verify':
-                      capacity_ref='cd8b517a8f3e9d0a9039a46fb19920b061c1043d'
-                      pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',capacity_ref,'daab40b36d112622251780bed0e2b53cd146f5dfbe9b849489714a0e6ff017b8')
-                      pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',capacity_ref,'b20c9c1b9a704ad7a1c7788f99be9b88c1edff5099a2c0d51e322cf7d8043f28')
-                      h24_test_count=124
+                      capacity_ref='2df566c95fc2d26c5384d8d14e56d3ae8824c06d'
+                      pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',capacity_ref,'bfc3104c8eca15d1ebc5006649bdc013c5582af2f8593c53801c72c94b4d6740')
+                      pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',capacity_ref,'dbbbf14d896af12de213ee685a7d39fbd6349a803a4883b46e78e79d9f289492')
+                      h24_test_count=127
                   test_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
                   test_code=(
                       "import sys,unittest\n"
