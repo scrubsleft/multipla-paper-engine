@@ -128,6 +128,13 @@ jobs:
                   pd='a053133a1e692d02e857b6824632aa790e1f76ab721170d131a9deb250c8c32a'
                   hd='d1ae01c9685afda101eac227d64461618feaf3a974a2f01ba95322d0de7a8e93'
                   td='8a53ccaa1783761ea23a2a16c66e2827c5eec66d40f98fda03a01b44ab27b6f3'
+                  # Offline verification of the isolated window candidate. Capture/finalize keep active pins.
+                  h24_test_count=84
+                  if stage=='verify':
+                      pp=tp='70bd7e871f612755c525266fd2b410528a74ef03'
+                      pd='c5912fa2980424256a9ca0b305f141a3a60f6129d7434a14286542474bfcb87c'
+                      td='10fd026d0f18e5778f60db39710b29f6edf66fa2ffb674f55712f720964041a1'
+                      h24_test_count=85
                   for dst,source,ref,digest in [
                       ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',pp,pd),
                       ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
@@ -152,14 +159,14 @@ jobs:
                       "r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromModule(h))\n"
                       "print(\"H24_TEST_COUNT_\"+str(r.testsRun))\n"
                       "for test,_ in r.failures+r.errors: print(\"H24_TEST_FAILED_\"+test._testMethodName.upper())\n"
-                      "assert r.testsRun=="+str(84)+" and r.wasSuccessful() and not r.skipped\n"
+                      "assert r.testsRun=="+str(h24_test_count)+" and r.wasSuccessful() and not r.skipped\n"
                   )
                   tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.PIPE if stage=='verify' else subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
                   if stage=='verify':
                       for line in tested.stdout.decode('ascii',errors='ignore').splitlines():
                           if re.fullmatch(r'H24_TEST_(?:COUNT_\d+|FAILED_TEST_[A-Z0-9_]{1,100})',line):print(line,flush=True)
                   need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
-                  print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_84_OK')
+                  print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_'+str(h24_test_count)+'_OK')
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
                   if stage in ('verify','capture'):
                       # Use the same tested integrated modules for offline gates and recurring capture.
