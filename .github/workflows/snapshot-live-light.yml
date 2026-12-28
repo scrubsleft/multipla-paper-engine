@@ -110,7 +110,7 @@ jobs:
                       need(re.fullmatch(r'[a-f0-9]{40}',commit) and re.fullmatch(r'[a-f0-9]{64}',expected),'PIN_SCOPE')
                       f=get('/contents/'+source+'?ref='+commit)
                       need(f.get('encoding')=='base64' and f.get('type')=='file','PRIVATE_SOURCE_SCHEMA')
-                      raw=base64.b64decode(f['content']);need(hashlib.sha256(raw).hexdigest()==expected,'PRIVATE_SOURCE_HASH')
+                      raw=base64.b64decode(f['content']);need(hashlib.sha256(raw).hexdigest()==expected,'PRIVATE_SOURCE_HASH_'+re.sub(r'[^A-Z0-9]+','_',filename.upper())[-70:]+'_'+commit[:8].upper())
                       need(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==f['sha'],'PRIVATE_SOURCE_BLOB')
                       out=pathlib.Path(d,filename);out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(raw)
                   bp=e['BASE_SOURCE_COMMIT'];hp=e['H24_SOURCE_COMMIT'];ap=e['ADAPTIVE_SOURCE_COMMIT']
