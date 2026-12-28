@@ -241,6 +241,13 @@ jobs:
                       pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',capacity_ref,'bfc3104c8eca15d1ebc5006649bdc013c5582af2f8593c53801c72c94b4d6740')
                       pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',capacity_ref,'f84dd59abffaddd12e26c0926aa6afeb78f2b8831be5c11c7b990ba6fbeb587c')
                       h24_test_count=127
+                  # Residual archive correction: offline verification first.
+                  if stage=='verify':
+                      residual_ref='2256dc311b4e7d2e46b39d9305c8934dd71a6244'
+                      pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',residual_ref,'566b52a94641e88e5a04a0ad326945593968a0a2072e65c94609c3c7cebc51a9')
+                      pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',residual_ref,'4f0972ed0f47435c1124a092390161bd00c83364be9c990236b6ebbb5a97329b')
+                      pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',residual_ref,'5813065c205484908284e2c87a1e25e8baa2c835382c86ff389368bb01178930')
+                      h24_test_count=133
                   test_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
                   test_code=(
                       "import sys,unittest\n"
@@ -363,6 +370,13 @@ jobs:
                           "assert sum(v['history_state']=='OBSERVED' and v['history_from']==v.get('live_seen_utc') for v in excluded)==1\n"
                           "assert j['status']=='PARTIAL' and any(a['status']=='DECODED_CAP' for a in j['attempts']) and any(a['status']=='QUOTE_ARCHIVE_REPORT_CAP' for a in j['attempts'])\n"
                           "print('H24_CAPACITY_REAL_1823_'+str(before)+'_'+str(len(raw))+'_'+str(len(rows)))\n"
+                      )
+                  if stage=='verify':
+                      test_code+=(
+                          "import pathlib\n"
+                          "t=h.ArchiveResidualRepairTests();t.setUp()\n"
+                          "s,b,r,raw=t.overflow_capture();root=pathlib.Path(sys.argv[1])\n"
+                          "(root/'overflow-native-report.json').write_bytes(h.p.enc(r));(root/'overflow-native-page.json').write_bytes(raw);t.tearDown()\n"
                       )
                   tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.PIPE if stage=='verify' else subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
                   if stage=='verify':
@@ -490,9 +504,11 @@ jobs:
                           pinned_file('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs',capacity_ref,'57d7bef7d1db61d689038ff675ada3b7cfb065d98de0e90d5f25ba6cab74fd33')
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',capacity_ref,'3e2e8bac4f5efc2637a6062698f9116d799f59a0762e6cb79fb1973e87db59e4')
                       if stage=='verify':
+                          pinned_file('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs',residual_ref,'8043905f0ec74169cabba382677884a9de7ff69ed21ab1f9b9cae3789aefee06')
+                          pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',residual_ref,'8d23f150511ace7d05969442a1142c67bcb4157d716b0cff74ec2680af3d446c')
                           cc=(
                               'import {readFileSync} from "node:fs";'
-                              'import {provisionalRows,same} from "./integrations/snapshot-context-light/v1.1/schedule-core.mjs";'
+                              'import {provisionalRows,same,quoteOverflowRows,archivePriceRows} from "./integrations/snapshot-context-light/v1.1/schedule-core.mjs";'
                               'for(const s of ["1623","1633","1643"]){'
                               'const old=JSON.parse(readFileSync("capacity-replay-"+s+".json"));'
                               'const packed=JSON.parse(readFileSync("capacity-packed-"+s+".json"));'
@@ -504,11 +520,18 @@ jobs:
                               'if(provisionalRows(bad2)!==null)throw Error("binding");}'
                               'const actual=JSON.parse(readFileSync("capacity-real-1823.json"));const rows=provisionalRows(actual);'
                               'if(!rows||rows.length!==79||!rows.every(r=>r.eligible_for_g1===false))throw Error("real packed receipt");'
-                              'console.log("SNAPSHOT_PROVISIONAL_CAPACITY_JS_REPLAY_12_OK");'
+                              'const parent=JSON.parse(readFileSync("overflow-native-report.json"));const bytes=readFileSync("overflow-native-page.json");'
+                              'const q=parent.quote_archive_overflow;const file={path:q.path,blob:q.blob,bytes};const extra=quoteOverflowRows(parent,file);'
+                              'if(!extra||extra.length!==1||archivePriceRows(extra[0]).length!==1600)throw Error("overflow roundtrip");'
+                              'if(quoteOverflowRows(parent,{...file,bytes:Buffer.concat([bytes,Buffer.from(" ")])})!==null)throw Error("overflow tamper");'
+                              'if(quoteOverflowRows(parent,{...file,path:"slots/0813/quote-archive.json"})!==null)throw Error("overflow path");'
+                              'const dup=structuredClone(parent);dup.quote_archive_observations.push(extra[0]);if(quoteOverflowRows(dup,file)!==null)throw Error("overflow duplicate");'
+                              'console.log("SNAPSHOT_PROVISIONAL_CAPACITY_JS_REPLAY_12_OK");console.log("SNAPSHOT_QUOTE_OVERFLOW_CROSS_LANGUAGE_4_OK");'
                           )
                           cg=subprocess.run(['node','--input-type=module','-e',cc],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
-                          need(cg.returncode==0 and cg.stdout.strip()==b'SNAPSHOT_PROVISIONAL_CAPACITY_JS_REPLAY_12_OK','PROVISIONAL_CAPACITY_JS_REPLAY_FAILED')
+                          need(cg.returncode==0 and cg.stdout.strip().splitlines()==[b'SNAPSHOT_PROVISIONAL_CAPACITY_JS_REPLAY_12_OK',b'SNAPSHOT_QUOTE_OVERFLOW_CROSS_LANGUAGE_4_OK'],'PROVISIONAL_CAPACITY_JS_REPLAY_FAILED')
                           print('SNAPSHOT_PROVISIONAL_CAPACITY_JS_REPLAY_12_OK')
+                          print('SNAPSHOT_QUOTE_OVERFLOW_CROSS_LANGUAGE_4_OK')
                       gate=subprocess.run(['node','--check',str(adaptive/'scheduled-context-h24.mjs')],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
                       need(gate.returncode==0,'READINESS_H24_SYNTAX_FAILED')
                       gate=subprocess.run(['node',str(adaptive/'scheduled-context-h24.mjs'),'--selftest-transport'],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
