@@ -148,9 +148,9 @@ jobs:
                       hd='1f74051968de5132e0870b0786774c1997052c97897e7c5e583c45cb2a63bea1'
                       td='f6d8a6207ece63d311559d1dd81864ad052e43ba25e88f51508731906b2ebedc'
                       h24_test_count=96
-                  # Verify closing-row review candidate without modifying scheduled capture.
+                  # Native-verified closing row review applies to the existing PAPER_ONLY H24 trial.
                   closing_ref='12747150a829c941c99fcc1cd8e439d2b08c9f7c'
-                  if stage=='verify':
+                  if recovery_candidate:
                       pp=ch=tp=closing_ref
                       pd='fba2d31b28facef9ef746b9f31e3bee84789e37c44056ac04f61606121328067'
                       hd='304634c9bb3453a0546f10e03610f8ba189d5de66557bb6cc0efa7964031a8e8'
@@ -265,7 +265,7 @@ jobs:
                               'integrations/snapshot-context-light/v1.1/schedule-tests.mjs':'a5afd9d06e94320d3d523f0d9bb1ae2ce17880bb36a713b2a01d23687b5864b8',
                               'integrations/snapshot-context-light/v1.1/native-gate.mjs':'73900391d70270ee7b5e3dd38520b92a185977f59d644bb5586ae483aa468c1b',
                           }
-                          if stage=='verify' and source in closing_pins:
+                          if recovery_candidate and source in closing_pins:
                               pinned_file(source,source,closing_ref,closing_pins[source])
                           elif recovery_candidate and source in rollover_pins:
                               pinned_file(source,source,rollover_ref,rollover_pins[source])
