@@ -165,6 +165,15 @@ jobs:
                       hd='35651760d66984d79d26c62404ce7765fca3a1ea4c61a8433c006835e9d6c042'
                       td='551810538c9c3f1763ee6c7b88c2e187d78a3185d1db0cbee89a98863e95e27e'
                       h24_test_count=104
+                  # Release candidate only: verify without changing active capture.
+                  release_ref='d6becf1901979c5a10986be867527bef1f89861e'
+                  if stage=='verify':
+                      pp=ch=tp=release_ref
+                      pd='12e5eaf4854ef476c9254e0c877f50882d71b43c3c38c54cd13017e9f90c7b3e'
+                      hd='ce6e92c101cd1492e57b2dea9c697a81ad173714183d41c547b4e8b054d086b5'
+                      td='59ee4b3e1c57b84ed03976279517e1ef4ae43a194aa9617eea5a0d3a36b7e8fc'
+                      h24_test_count=106
+                      traffic_count=246
                   for dst,source,ref,digest in [
                       ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',pp,pd),
                       ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
@@ -210,10 +219,21 @@ jobs:
                           "    assert size<len(raw) and size<=h.p.REPORT_CAP\n"
                           "    print('H24_ARCHIVE_REPLAY_'+slot+'_'+str(len(raw))+'_'+str(size))\n"
                       )
+                  if stage=='verify':
+                      pinned_file('market-replay-1133.json','slots/1133/report.json','daeadefef88d5234916c73d0f42844559e367ef2','a784e88093b466f90ca47eb33f587f143fbc396db1614a740927e8dce07a61a0')
+                      test_code+=(
+                          "raw=pathlib.Path(sys.argv[1],'market-replay-1133.json').read_bytes()\n"
+                          "j=h.p.strict(raw); old=j['market_observations']; assert old\n"
+                          "packed=[h.p.pack_market_observation(x) for x in old]\n"
+                          "assert all(h.p.market_quote_rows(a)==h.p.market_quote_rows(b) for a,b in zip(old,packed))\n"
+                          "j['market_observations']=packed; size=len(h.p.enc(j))\n"
+                          "assert size<h.p.REPORT_CAP-8192 and size<len(raw)\n"
+                          "print('H24_MARKET_REPLAY_1133_'+str(len(raw))+'_'+str(size)+'_'+str(sum(len(h.p.market_quote_rows(x)) for x in packed)))\n"
+                      )
                   tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.PIPE if stage=='verify' else subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
                   if stage=='verify':
                       for line in tested.stdout.decode('ascii',errors='ignore').splitlines():
-                          if re.fullmatch(r'(?:H24_TEST_(?:COUNT_\d+|FAILED_TEST_[A-Z0-9_]{1,100})|H24_ARCHIVE_REPLAY_\d{4}_\d+_\d+)',line):print(line,flush=True)
+                          if re.fullmatch(r'(?:H24_TEST_(?:COUNT_\d+|FAILED_TEST_[A-Z0-9_]{1,100})|H24_ARCHIVE_REPLAY_\d{4}_\d+_\d+|H24_MARKET_REPLAY_\d{4}_\d+_\d+_\d+)',line):print(line,flush=True)
                   need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
                   print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_'+str(h24_test_count)+'_OK')
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
@@ -273,7 +293,14 @@ jobs:
                               'integrations/snapshot-context-light/v1.1/schedule-tests.mjs':'a5afd9d06e94320d3d523f0d9bb1ae2ce17880bb36a713b2a01d23687b5864b8',
                               'integrations/snapshot-context-light/v1.1/native-gate.mjs':'73900391d70270ee7b5e3dd38520b92a185977f59d644bb5586ae483aa468c1b',
                           }
-                          if recovery_candidate and source in closing_pins:
+                          release_pins={
+                              'integrations/snapshot-context-light/v1.1/schedule-core.mjs':'83432a23a0db704af30547f49b95a23ff2043eaf9878eb0f9eb3e43b0aa224ec',
+                              'integrations/snapshot-context-light/v1.1/schedule-tests.mjs':'3945c2e63f3edeab91bc360c8682077bf746d665ea53c8d3577bb4d601293abc',
+                              'integrations/snapshot-context-light/v1.1/native-gate.mjs':'ec93f9423f49310fef38f1f47d3080f503f28c2a43145efe98659a2391e6ff06',
+                          }
+                          if stage=='verify' and source in release_pins:
+                              pinned_file(source,source,release_ref,release_pins[source])
+                          elif recovery_candidate and source in closing_pins:
                               pinned_file(source,source,closing_ref,closing_pins[source])
                           elif recovery_candidate and source in rollover_pins:
                               pinned_file(source,source,rollover_ref,rollover_pins[source])
