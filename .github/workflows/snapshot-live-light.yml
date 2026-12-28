@@ -234,9 +234,9 @@ jobs:
                   # Capacity correction: offline-only candidate. Scheduled capture
                   # and cleanup continue using their existing immutable pins.
                   if stage=='verify':
-                      capacity_ref='2df566c95fc2d26c5384d8d14e56d3ae8824c06d'
+                      capacity_ref='85452d3ff2a3be5579105ea53bb49fe1399531f1'
                       pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',capacity_ref,'bfc3104c8eca15d1ebc5006649bdc013c5582af2f8593c53801c72c94b4d6740')
-                      pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',capacity_ref,'dbbbf14d896af12de213ee685a7d39fbd6349a803a4883b46e78e79d9f289492')
+                      pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',capacity_ref,'f84dd59abffaddd12e26c0926aa6afeb78f2b8831be5c11c7b990ba6fbeb587c')
                       h24_test_count=127
                   test_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
                   test_code=(
