@@ -174,9 +174,9 @@ jobs:
                       td='59ee4b3e1c57b84ed03976279517e1ef4ae43a194aa9617eea5a0d3a36b7e8fc'
                       h24_test_count=106
                       traffic_count=246
-                  # Residual correction candidate: offline gate only. Active capture unchanged.
+                  # Residual correction native-verified in run 52304652799; PAPER_ONLY production collection.
                   residual_ref='37820ec0c8bb5be9a5f5bed3b4f757c201eceb4f'
-                  if stage=='verify':
+                  if recovery_candidate:
                       ch=tp=residual_ref
                       hd='c82018b6b7d0e9dcc4fe2b6208178481421d0bcdcc17cfa095ed680aeea0b8c5'
                       td='ae35a9468d41aaf09dc191420375815b9f26aa7cc2f85b756be634708d0c0c07'
@@ -311,7 +311,7 @@ jobs:
                               'integrations/snapshot-context-light/v1.1/schedule-tests.mjs':'02dea597e61f5a8b1e7484ff7321e56fe6e165fdee5ff37996e22b980e00f2f1',
                               'integrations/snapshot-context-light/v1.1/native-gate.mjs':'71bee2c98a1985106f32a984fe2f3b175c14c9740d9ade1509887f4311e6f54b',
                           }
-                          if stage=='verify' and source in residual_pins:
+                          if recovery_candidate and source in residual_pins:
                               pinned_file(source,source,residual_ref,residual_pins[source])
                           elif recovery_candidate and source in release_pins:
                               pinned_file(source,source,release_ref,release_pins[source])
@@ -398,6 +398,7 @@ jobs:
                       env['H24_ARCHIVE_ROLLOVER']='PAPER_ONLY'
                       print('SNAPSHOT_H24_QUOTE_ARCHIVE_RECOVERY_TRIAL',flush=True)
                       print('SNAPSHOT_H24_PRODUCTION_RELEASE_PAPER_ONLY',flush=True)
+                      print('SNAPSHOT_H24_RESIDUAL_CATALOG_PERIOD_RELEASE',flush=True)
                   if stage!='capture':env.pop('MOVIODDS_API_KEY',None)
                   code="import sys,runpy;sys.path.insert(0,sys.argv[1]);runpy.run_module('h24',run_name='__main__')"
                   result=subprocess.run([sys.executable,'-I','-B','-c',code,d],cwd=d,env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=520 if stage=='finalize' else 160)
