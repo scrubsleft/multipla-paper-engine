@@ -136,12 +136,22 @@ jobs:
                   trial_anchor=trial_clock-dt.timedelta(minutes=3)
                   trial_slot=f'{trial_anchor.hour:02d}{trial_anchor.minute//10*10+3:02d}'
                   window_trial=(stage=='capture' and event=='schedule' and trial_clock.date().isoformat()=='2026-12-28' and trial_anchor.date()==trial_clock.date() and trial_slot in ('1003','1013','1023','1033'))
-                  if stage=='verify' or window_trial:
+                  if window_trial:
                       pp=tp='70bd7e871f612755c525266fd2b410528a74ef03'
                       pd='c5912fa2980424256a9ca0b305f141a3a60f6129d7434a14286542474bfcb87c'
                       td='10fd026d0f18e5778f60db39710b29f6edf66fa2ffb674f55712f720964041a1'
                       h24_test_count=85
                   if window_trial:print('SNAPSHOT_H24_QUOTE_WINDOW_TRIAL_'+trial_slot,flush=True)
+                  # New capacity/retention candidate: offline gate only. No provider use on push.
+                  recovery_candidate=stage=='verify'
+                  recovery_ref='02c5d96f2bddd1f856a73e256ae302cef934dc28'
+                  traffic_count=235 if recovery_candidate else 230
+                  if recovery_candidate:
+                      pp=ch=tp=recovery_ref
+                      pd='40d272008e7259ebc378b36516097e151c255ed7c76ae3e4ff4b7979b890f6ac'
+                      hd='99777fe797e4751d2fae206161fc4db2eb3e6c9f208aa158ec1b13cac01fb851'
+                      td='68683663089ec82396d0d83693ed95f06cc2107798f90e129b0e9d6e400bb7c4'
+                      h24_test_count=91
                   for dst,source,ref,digest in [
                       ('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',pp,pd),
                       ('test_pilot.py','integrations/snapshot-live-light/v1.0/test_pilot.py',bp,'3122ffd742362abee8d6d29433369914ae2f7d7e2d873a188d5bfe2292b788b6'),
@@ -168,10 +178,29 @@ jobs:
                       "for test,_ in r.failures+r.errors: print(\"H24_TEST_FAILED_\"+test._testMethodName.upper())\n"
                       "assert r.testsRun=="+str(h24_test_count)+" and r.wasSuccessful() and not r.skipped\n"
                   )
+                  if recovery_candidate:
+                      # Replay exact already captured private source bodies; no new API calls.
+                      for slot,digest in [
+                          ('1003','54fd4991c17a67b4285c287e7b2214fbc56b6fd7936a32f4ccc00aac953b7516'),
+                          ('1013','f6ef81cd0c40d7a0e38f2a368893f91dc44cc9eaafb491fc0681d18c8634f3e6'),
+                          ('1023','8bcd15628a5a4951ad04aef6295058efbd14345cc552e2717f28011045805894'),
+                      ]:
+                          pinned_file('archive-replay-'+slot+'.json','slots/'+slot+'/report.json','e089bffe2cd65fa187d36f7d6c5840d3b1bdd802',digest)
+                      test_code+=(
+                          "import pathlib\n"
+                          "for slot in ('1003','1013','1023'):\n"
+                          "    raw=pathlib.Path(sys.argv[1],'archive-replay-'+slot+'.json').read_bytes()\n"
+                          "    j=h.p.strict(raw); old=j['quote_archive_observations']; assert old\n"
+                          "    packed=[h.p.pack_quote_archive(x) for x in old]\n"
+                          "    assert all(h.p.archive_rows(a)==h.p.archive_rows(b) for a,b in zip(old,packed))\n"
+                          "    j['quote_archive_observations']=packed; size=len(h.p.enc(j))\n"
+                          "    assert size<len(raw) and size<=h.p.REPORT_CAP\n"
+                          "    print('H24_ARCHIVE_REPLAY_'+slot+'_'+str(len(raw))+'_'+str(size))\n"
+                      )
                   tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.PIPE if stage=='verify' else subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
                   if stage=='verify':
                       for line in tested.stdout.decode('ascii',errors='ignore').splitlines():
-                          if re.fullmatch(r'H24_TEST_(?:COUNT_\d+|FAILED_TEST_[A-Z0-9_]{1,100})',line):print(line,flush=True)
+                          if re.fullmatch(r'(?:H24_TEST_(?:COUNT_\d+|FAILED_TEST_[A-Z0-9_]{1,100})|H24_ARCHIVE_REPLAY_\d{4}_\d+_\d+)',line):print(line,flush=True)
                   need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
                   print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_'+str(h24_test_count)+'_OK')
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
@@ -215,7 +244,14 @@ jobs:
                               'integrations/snapshot-context-light/v1.1/schedule-tests.mjs':'47bbe972fceacabe769268f8504ce21e3d9fde185a0b3bdabbeba33e501c29b5',
                               'integrations/snapshot-context-light/v1.1/native-gate.mjs':'f3de85f65684792cdb4f57cc175b3b8ac0d606e3ac0512af96235034c47eded5',
                           }
-                          if source in archive_candidate_pins:
+                          recovery_pins={
+                              'integrations/snapshot-context-light/v1.1/schedule-core.mjs':'e31c9edbbb33ff49d124f31ce0ff2f1f9d0e40edf824d2de8e7ccb26509734a8',
+                              'integrations/snapshot-context-light/v1.1/schedule-tests.mjs':'3cdb6a455af1530a235578c6def39b8dc1eb68ef1f89a9f13a715815a550b24d',
+                              'integrations/snapshot-context-light/v1.1/native-gate.mjs':'604c256f2e625d9da8526d5ffd5ab620e4c49939da315cbfdf6ed7217975687a',
+                          }
+                          if recovery_candidate and source in recovery_pins:
+                              pinned_file(source,source,recovery_ref,recovery_pins[source])
+                          elif source in archive_candidate_pins:
                               pinned_file(source,source,'73daf70a8fc6724582fb6ebb17c8bccfc4547b6b',archive_candidate_pins[source])
                           elif source in next_candidate_pins:
                               pinned_file(source,source,'080f79013bb8f93246c77ac41315125dd5ab7ee1',next_candidate_pins[source])
@@ -243,8 +279,8 @@ jobs:
                       need(gate.returncode==0 and gate.stdout.strip()==b'SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK','READINESS_TRANSPORT_TESTS_FAILED')
                       print('SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK')
                       gate=subprocess.run(['node',str(adaptive/'native-gate.mjs'),d],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=30)
-                      need(gate.returncode==0 and gate.stdout.strip().splitlines()==[b'SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_230_OK',b'SNAPSHOT_RECEIPT_PAGE_NATIVE_12_OK',b'SNAPSHOT_ARCHIVE_SCOPE_NATIVE_12_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_54_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK',b'SNAPSHOT_REAL_COMPLETION_PLANNING_NATIVE_13_OK',b'SNAPSHOT_REAL_PREKICKOFF_HANDOFF_NATIVE_27_OK',b'SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_32_OK',b'SNAPSHOT_REAL_AVAILABILITY_VERSION_NATIVE_20_OK'],'READINESS_NATIVE_TESTS_FAILED')
-                      print('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_230_OK')
+                      need(gate.returncode==0 and gate.stdout.strip().splitlines()==[('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_'+str(traffic_count)+'_OK').encode(),b'SNAPSHOT_RECEIPT_PAGE_NATIVE_12_OK',b'SNAPSHOT_ARCHIVE_SCOPE_NATIVE_12_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_54_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK',b'SNAPSHOT_REAL_COMPLETION_PLANNING_NATIVE_13_OK',b'SNAPSHOT_REAL_PREKICKOFF_HANDOFF_NATIVE_27_OK',b'SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_32_OK',b'SNAPSHOT_REAL_AVAILABILITY_VERSION_NATIVE_20_OK'],'READINESS_NATIVE_TESTS_FAILED')
+                      print('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_'+str(traffic_count)+'_OK')
                       print('SNAPSHOT_RECEIPT_PAGE_NATIVE_12_OK')
                       print('SNAPSHOT_ARCHIVE_SCOPE_NATIVE_12_OK')
                       print('SNAPSHOT_LIVE_READINESS_NATIVE_54_OK')
