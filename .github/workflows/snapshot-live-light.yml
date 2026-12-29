@@ -650,6 +650,12 @@ jobs:
                           pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',analytical_handoff_ref,'1908922cd13cc7349b21449eca8770b007921c5acdcc52167af4599bc2f762f6')
                           pinned_file('integrations/snapshot-context-light/v1.1/adaptive-context.mjs','integrations/snapshot-context-light/v1.1/adaptive-context.mjs',analytical_handoff_ref,'4d1ab311d654de5d684d6a30cc3828a9b7a1fa7590201c5137c2f77685eb2809')
                           pinned_file('integrations/snapshot-context-light/v1.1/tests.mjs','integrations/snapshot-context-light/v1.1/tests.mjs',analytical_handoff_ref,'972b147e942b065506f0e84a597aa1feb556c28655accac011145aee6606a20f')
+                      # Source preflight candidate: integrated verification only.
+                      source_preflight_enabled=stage=='verify'
+                      if source_preflight_enabled:
+                          source_preflight_ref='fc5231212e33f94ac47191fa8a3952a900616365'
+                          pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',source_preflight_ref,'2f4752e448cc65f8ecaac6bef1a5902b509ea1d76e21c215dc171bcb7eadbacc')
+                          pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',source_preflight_ref,'b0ec4be37917d9076932785a322f08786acf31528c490dd47ce5ccec8762d2ac')
                       # Integrated offline gate 52463117034 passed. Existing bounded PAPER_ONLY trial only.
                       # Retain all original traffic, provider, time, identity and duplicate guards.
                       publication_recovery_enabled=stage=='verify' or evolution_trial
@@ -708,6 +714,13 @@ jobs:
                           ar=json.loads(ag.stdout)
                           need(isinstance(ar,list) and len(ar)==2 and all(r['total']==n and r['passed']==n and r['synthetic_only'] is True and not r['failures'] for r,n in zip(ar,(10,11))),'ANALYTICAL_HANDOFF_NATIVE_GATE')
                           print('SNAPSHOT_ANALYTICAL_CACHE_10_HANDOFF_11_OK',flush=True)
+                      if source_preflight_enabled:
+                          pj='import {testHistoricalReadbackPreflight} from "./integrations/live-minimal/v1.0/tests.mjs";console.log(JSON.stringify(await testHistoricalReadbackPreflight()));'
+                          pg=subprocess.run(['node','--input-type=module','-e',pj],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
+                          need(pg.returncode==0,'HISTORICAL_READBACK_NATIVE_EXECUTION')
+                          pr=json.loads(pg.stdout)
+                          need(pr['total']==16 and pr['passed']==16 and pr['synthetic_only'] is True and not pr['failures'],'HISTORICAL_READBACK_NATIVE_GATE')
+                          print('SNAPSHOT_HISTORICAL_READBACK_PREFLIGHT_NATIVE_16_OK',flush=True)
                       gate=subprocess.run(['node',str(adaptive/'native-gate.mjs'),d],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=30)
                       expected_gate=[('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_'+str(traffic_count)+'_OK').encode(),b'SNAPSHOT_RECEIPT_PAGE_NATIVE_12_OK',b'SNAPSHOT_ARCHIVE_SCOPE_NATIVE_12_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_54_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK',b'SNAPSHOT_REAL_COMPLETION_PLANNING_NATIVE_13_OK',b'SNAPSHOT_REAL_PREKICKOFF_HANDOFF_NATIVE_27_OK',b'SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_32_OK',b'SNAPSHOT_REAL_AVAILABILITY_VERSION_NATIVE_20_OK']
                       if evolution_verify:expected_gate=[('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_'+str(traffic_count)+'_OK').encode(),b'SNAPSHOT_RECEIPT_PAGE_NATIVE_12_OK',b'SNAPSHOT_ARCHIVE_SCOPE_NATIVE_12_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_55_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK',b'SNAPSHOT_REAL_COMPLETION_PLANNING_NATIVE_13_OK',b'SNAPSHOT_REAL_PREKICKOFF_HANDOFF_NATIVE_27_OK',b'SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_34_OK',b'SNAPSHOT_REAL_AVAILABILITY_VERSION_NATIVE_20_OK',b'SNAPSHOT_FIVE_SPORT_EVOLUTION_NATIVE_33_OK',b'SNAPSHOT_REAL_SCORE_AUTHORITY_1543_OK']
