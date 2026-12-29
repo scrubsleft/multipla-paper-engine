@@ -584,8 +584,9 @@ jobs:
                           material_review_ref='107144c7fdcea6c9200c24928000cc4f3b68afd4'
                           pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',material_review_ref,'eb769f2f5652f8e7b262dc1bbf6ddefc9f8ddbede67d4193a4f9b89a4670b7a7')
                           pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',material_review_ref,'7786f3d874f86c87bdea457f541b8a1ee2f30dc08650eab6c3a2575a7459507e')
-                      # Approved API-FIRST correction; verify-only until native gate passes.
-                      publication_recovery_enabled=stage=='verify'
+                      # Integrated offline gate 52463117034 passed. Existing bounded PAPER_ONLY trial only.
+                      # Retain all original traffic, provider, time, identity and duplicate guards.
+                      publication_recovery_enabled=stage=='verify' or evolution_trial
                       if publication_recovery_enabled:
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','559d7d8c23ac00fc4f3bf76eebbfe5792e42b6d5','b150d0b7f753c9f2053f6f11c3368225412008ab9d062776cc9a8e674b8482a1')
                       if stage=='verify':
