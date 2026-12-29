@@ -20,7 +20,13 @@ name: SNAPSHOT LIVE LIGHT - H24
         type: choice
         options: [verify, capture, finalize]
   schedule:
-    - cron: '3-53/10 * * * *'
+    # Same six UTC slots, explicit event identity for delay diagnostics.
+    - cron: '3 * * * *'
+    - cron: '13 * * * *'
+    - cron: '23 * * * *'
+    - cron: '33 * * * *'
+    - cron: '43 * * * *'
+    - cron: '53 * * * *'
     - cron: '15 0 * * *'
 permissions: {}
 concurrency:
@@ -72,7 +78,10 @@ jobs:
               need(e.get('GITHUB_ACTIONS')=='true' and e.get('GITHUB_REPOSITORY')=='scrubsleft/multipla-paper-engine' and e.get('GITHUB_ACTOR')=='scrubsleft' and e.get('GITHUB_REF')=='refs/heads/main' and e.get('GITHUB_RUN_ATTEMPT')=='1')
               need(e.get('H24_APPROVAL')=='OWNER_APPROVED_20261226_H24','H24_APPROVAL_REQUIRED')
               event=e.get('EVENT_MODE')
-              capture_schedules=('3,13,23,33,43,53 * * * *','3-53/10 * * * *')
+              capture_minutes=(3,13,23,33,43,53)
+              explicit_capture_schedules={f'{minute} * * * *':minute for minute in capture_minutes}
+              # Accept only equivalent legacy expressions during scheduler propagation.
+              capture_schedules=('3,13,23,33,43,53 * * * *','3-53/10 * * * *',*explicit_capture_schedules)
               # Owner requested the 29 Dec rollover recovery. Exact, dated
               # recovery messages only; every other push remains verify-only.
               # The existing job actor/repository/attempt guards, slot claims,
@@ -107,6 +116,13 @@ jobs:
                   need(event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY')
                   stage=e['MANUAL_STAGE']
               need(stage in ('verify','capture','finalize'),'MODE_INVALID')
+              # Diagnostic only: a schedule expression identifies its nominal
+              # minute, not a unique intended timestamp. Do not backdate LIVE.
+              scheduled_minute=explicit_capture_schedules.get(e.get('EVENT_SCHEDULE')) if event=='schedule' and stage=='capture' else None
+              if scheduled_minute is not None:
+                  print(f'SNAPSHOT_CRON_NOMINAL_MINUTE_{scheduled_minute:02d}',flush=True)
+              elif event=='schedule' and stage=='capture':
+                  print('SNAPSHOT_CRON_LEGACY_EXPRESSION',flush=True)
               token=e['PAPER_DATA_TOKEN'];need(bool(token),'ARCHIVE_TOKEN_REQUIRED')
               root='/repos/scrubsleft/multipla-paper-data'
               def get(path):
@@ -874,6 +890,13 @@ jobs:
                   if recovery_stage is not None:
                       need(day=='2026-12-29','ROLLOVER_RECOVERY_DAY_CHANGED')
                       print('SNAPSHOT_OWNER_ROLLOVER_RECOVERY_'+recovery_stage.upper(),flush=True)
+                  if scheduled_minute is not None:
+                      # Compare with the real slot just before calling the existing
+                      # guarded collector. Its claim/report remain authoritative.
+                      anchor=dt.datetime.now(dt.timezone.utc)-dt.timedelta(minutes=3)
+                      actual_slot=anchor.replace(minute=anchor.minute//10*10+3,second=0,microsecond=0)
+                      print('SNAPSHOT_CRON_PRECAPTURE_SLOT_'+actual_slot.strftime('%H%M'),flush=True)
+                      print('SNAPSHOT_CRON_MINUTE_MATCH' if actual_slot.minute==scheduled_minute else 'SNAPSHOT_CRON_MINUTE_MISMATCH',flush=True)
                   env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY','H24_DAY':day}
                   env.pop('H24_ARCHIVE_CATCHUP',None)
                   env.pop('H24_ARCHIVE_ROLLOVER',None)
