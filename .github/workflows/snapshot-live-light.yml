@@ -650,8 +650,8 @@ jobs:
                           pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',analytical_handoff_ref,'1908922cd13cc7349b21449eca8770b007921c5acdcc52167af4599bc2f762f6')
                           pinned_file('integrations/snapshot-context-light/v1.1/adaptive-context.mjs','integrations/snapshot-context-light/v1.1/adaptive-context.mjs',analytical_handoff_ref,'4d1ab311d654de5d684d6a30cc3828a9b7a1fa7590201c5137c2f77685eb2809')
                           pinned_file('integrations/snapshot-context-light/v1.1/tests.mjs','integrations/snapshot-context-light/v1.1/tests.mjs',analytical_handoff_ref,'972b147e942b065506f0e84a597aa1feb556c28655accac011145aee6606a20f')
-                      # Source preflight candidate: integrated verification only.
-                      source_preflight_enabled=stage=='verify'
+                      # Native preflight gate 52519369612 PASS; existing bounded trial only.
+                      source_preflight_enabled=stage=='verify' or evolution_trial
                       if source_preflight_enabled:
                           source_preflight_ref='fc5231212e33f94ac47191fa8a3952a900616365'
                           pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',source_preflight_ref,'2f4752e448cc65f8ecaac6bef1a5902b509ea1d76e21c215dc171bcb7eadbacc')
