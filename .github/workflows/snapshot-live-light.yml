@@ -447,6 +447,23 @@ jobs:
                           if re.fullmatch(r'(?:H24_TEST_(?:COUNT_\d+|FAILED_TEST_[A-Z0-9_]{1,100})|H24_CATALOG_REPLAY_\d{4}_\d+_\d+_\d+_\d+_\d+|H24_ARCHIVE_REPLAY_\d{4}_\d+_\d+|H24_MARKET_REPLAY_\d{4}_\d+_\d+_\d+|H24_CAPACITY_REPLAY_\d{4}_\d+_\d+_\d+|H24_CAPACITY_REAL_\d{4}_\d+_\d+_\d+|H24_CATALOG_RESIDUAL_REPLAY_5_OK)',line):print(line,flush=True)
                   need(tested.returncode==0,'H24_NATIVE_TESTS_FAILED')
                   print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_'+str(h24_test_count)+'_OK')
+                  # Verify the same recovery contract against the exact nontrial baseline separately.
+                  if stage=='verify':
+                      baseline_terminal_ref='871a57bd813a44a3659c509b2e00948de474b59f'
+                      baseline_dir=pathlib.Path(d,'terminal-baseline')
+                      pinned_file('terminal-baseline/pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',baseline_terminal_ref,'bec51d195d93879b1f6d1f1e5736f4eb5e0f92791eb2378e10829b62fa58ef78')
+                      pinned_file('terminal-baseline/h24.py','integrations/snapshot-context-light/v1.1/h24.py',baseline_terminal_ref,'8455736e53a476aa73d89a50de03333bc79b6de838bd2fe6e7a896fa7ab81436')
+                      pinned_file('terminal-baseline/test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',baseline_terminal_ref,'21ea7956e24cd9ac0618478c40999d46b067409890dde882f3543d356fa46669')
+                      for name in ('test_pilot.py','policy.json','competition-registry.json'):
+                          (baseline_dir/name).write_bytes(pathlib.Path(d,name).read_bytes())
+                      baseline_test_code=test_code.replace('assert r.testsRun==149 and','assert r.testsRun==128 and')
+                      need(baseline_test_code!=test_code,'TERMINAL_BASELINE_TEST_SCOPE')
+                      bt=subprocess.run([sys.executable,'-I','-B','-c',baseline_test_code,str(baseline_dir)],cwd=baseline_dir,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=60)
+                      for line in bt.stdout.decode('ascii',errors='strict').splitlines():
+                          need(re.fullmatch(r'[A-Z0-9_]{1,120}',line),'TERMINAL_BASELINE_TEST_OUTPUT')
+                          print('TERMINAL_BASELINE_'+line)
+                      need(bt.returncode==0,'TERMINAL_BASELINE_GATE_FAILED')
+                      print('SNAPSHOT_TERMINAL_BASELINE_49_PLUS_3_PLUS_128_OK',flush=True)
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
                   if stage in ('verify','capture'):
                       # Use the same tested integrated modules for offline gates and recurring capture.
