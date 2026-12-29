@@ -456,13 +456,30 @@ jobs:
                       pinned_file('terminal-baseline/test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',baseline_terminal_ref,'21ea7956e24cd9ac0618478c40999d46b067409890dde882f3543d356fa46669')
                       for name in ('test_pilot.py','policy.json','competition-registry.json'):
                           (baseline_dir/name).write_bytes(pathlib.Path(d,name).read_bytes())
-                      baseline_test_code=test_code.replace('assert r.testsRun==149 and','assert r.testsRun==128 and')
-                      need(baseline_test_code!=test_code,'TERMINAL_BASELINE_TEST_SCOPE')
+                      baseline_test_code=(
+                          "import sys,unittest\n"
+                          "sys.path.insert(0,sys.argv[1])\n"
+                          "import test_pilot as t\n"
+                          "r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromModule(t))\n"
+                          "print('PILOT_COUNT_'+str(r.testsRun)+'_FAIL_'+str(len(r.failures))+'_ERROR_'+str(len(r.errors))+'_SKIP_'+str(len(r.skipped)),flush=True)\n"
+                          "assert r.testsRun==49 and r.wasSuccessful() and not r.skipped\n"
+                          "for sport,league in [('basketball','NBL'),('soccer','Bangladesh Premier League'),('soccer','Myanmar National League')]:\n"
+                          "    m=t.fixture(sport,league=league)\n"
+                          "    assert t.p.project({'matches':[m]},sport,t.p.iso(t.T),'a'*64)['eligible_rows']==1\n"
+                          "    assert not t.p.eligible(dict(m,league=league+' U21'),sport)\n"
+                          "print('SCOPE_3_OK',flush=True)\n"
+                          "import test_h24 as h\n"
+                          "r=unittest.TextTestRunner(verbosity=0).run(unittest.defaultTestLoader.loadTestsFromModule(h))\n"
+                          "print('H24_COUNT_'+str(r.testsRun)+'_FAIL_'+str(len(r.failures))+'_ERROR_'+str(len(r.errors))+'_SKIP_'+str(len(r.skipped))+'_UNEXPECTED_'+str(len(r.unexpectedSuccesses)),flush=True)\n"
+                          "for test,_ in r.failures+r.errors: print('H24_TEST_FAILED_'+test._testMethodName.upper(),flush=True)\n"
+                          "assert r.testsRun==128 and r.wasSuccessful() and not r.skipped\n"
+                          "print('BASELINE_CONTRACT_OK',flush=True)\n"
+                      )
                       bt=subprocess.run([sys.executable,'-I','-B','-c',baseline_test_code,str(baseline_dir)],cwd=baseline_dir,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=60)
                       for line in bt.stdout.decode('ascii',errors='strict').splitlines():
                           need(re.fullmatch(r'[A-Z0-9_]{1,120}',line),'TERMINAL_BASELINE_TEST_OUTPUT')
                           print('TERMINAL_BASELINE_'+line)
-                      need(bt.returncode==0,'TERMINAL_BASELINE_GATE_FAILED')
+                      need(bt.returncode==0 and bt.stdout.decode('ascii',errors='strict').strip().splitlines()[-1:] == ['BASELINE_CONTRACT_OK'],'TERMINAL_BASELINE_GATE_FAILED')
                       print('SNAPSHOT_TERMINAL_BASELINE_49_PLUS_3_PLUS_128_OK',flush=True)
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
                   if stage in ('verify','capture'):
