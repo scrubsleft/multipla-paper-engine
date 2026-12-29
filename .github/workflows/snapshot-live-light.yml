@@ -449,9 +449,9 @@ jobs:
                   print('SNAPSHOT_NATIVE_49_PLUS_3_PLUS_'+str(h24_test_count)+'_OK')
                   # Verify the same recovery contract against the exact nontrial baseline separately.
                   if stage=='verify':
-                      baseline_terminal_ref='871a57bd813a44a3659c509b2e00948de474b59f'
+                      baseline_terminal_ref='0a83726a05d7f893745478e73e2f7fca6590d364'
                       baseline_dir=pathlib.Path(d,'terminal-baseline')
-                      pinned_file('terminal-baseline/pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',baseline_terminal_ref,'bec51d195d93879b1f6d1f1e5736f4eb5e0f92791eb2378e10829b62fa58ef78')
+                      pinned_file('terminal-baseline/pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',baseline_terminal_ref,'b7ad2800bf60c1d99c48ddeb22a047a360897baf0c0fc9b419fcb46e7af7938f')
                       pinned_file('terminal-baseline/h24.py','integrations/snapshot-context-light/v1.1/h24.py',baseline_terminal_ref,'8455736e53a476aa73d89a50de03333bc79b6de838bd2fe6e7a896fa7ab81436')
                       pinned_file('terminal-baseline/test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',baseline_terminal_ref,'21ea7956e24cd9ac0618478c40999d46b067409890dde882f3543d356fa46669')
                       for name in ('test_pilot.py','policy.json','competition-registry.json'):
