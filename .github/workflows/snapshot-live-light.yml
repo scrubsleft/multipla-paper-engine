@@ -296,6 +296,14 @@ jobs:
                       pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',terminal_claim_ref,'63ec78145191a2f022858cdfa91637a23c965f2bba9d6ecef9c1bd50968c379f')
                       pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',terminal_claim_ref,'24f6bad5faffb9ff4b38330d535d28445b66d6563d8cc1ceb518cf38d570e912')
                       h24_test_count=149
+                  elif stage=='capture':
+                      # Permanent terminal recovery only; all unrelated trial features expire normally.
+                      # Exact nontrial baseline + terminal backport, verified in run 52484144439.
+                      terminal_baseline_ref='0a83726a05d7f893745478e73e2f7fca6590d364'
+                      pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',terminal_baseline_ref,'b7ad2800bf60c1d99c48ddeb22a047a360897baf0c0fc9b419fcb46e7af7938f')
+                      pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',terminal_baseline_ref,'8455736e53a476aa73d89a50de03333bc79b6de838bd2fe6e7a896fa7ab81436')
+                      pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',terminal_baseline_ref,'21ea7956e24cd9ac0618478c40999d46b067409890dde882f3543d356fa46669')
+                      h24_test_count=128
                   test_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
                   test_code=(
                       "import sys,unittest\n"
