@@ -550,6 +550,11 @@ jobs:
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',trend_rebind_ref,'571e2389179c2ec04c7ad0d2bcd4c07a519c28f989ba6d147d9935a375b3fe52')
                       if history_row_repair_enabled:
                           pinned_file('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs',history_row_ref,'d3a85b36e978532c256c9da9dfb02cd5c4c892ca46add7e98fd1cca85e897258')
+                      # New material availability contract: verification only.
+                      if stage=='verify':
+                          material_review_ref='107144c7fdcea6c9200c24928000cc4f3b68afd4'
+                          pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',material_review_ref,'eb769f2f5652f8e7b262dc1bbf6ddefc9f8ddbede67d4193a4f9b89a4670b7a7')
+                          pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',material_review_ref,'7786f3d874f86c87bdea457f541b8a1ee2f30dc08650eab6c3a2575a7459507e')
                       if stage=='verify':
                           cc=(
                               'import {readFileSync} from "node:fs";'
@@ -797,6 +802,16 @@ jobs:
                           print('SNAPSHOT_NBB_REPLAY_METRICS_'+'_'.join(str(rr[k]) for k in keys))
                           need(rr['total']==9 and rr['passed']==9 and rr['decision_count']==0 and rr['retrospective_only'] is True,'NBB_COMPLETE_SOURCE_GATE')
                           print('SNAPSHOT_NBB_COMPLETE_SOURCE_9_OK')
+                      if stage=='verify':
+                          mj='import {testMaterialAvailabilityEvidence} from "./integrations/live-minimal/v1.0/tests.mjs";const r=await testMaterialAvailabilityEvidence();console.log(JSON.stringify(r));'
+                          mrtest=subprocess.run(['node','--input-type=module','-e',mj],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=45)
+                          need(mrtest.returncode==0,'MATERIAL_AVAILABILITY_NATIVE_EXECUTION')
+                          mr=json.loads(mrtest.stdout)
+                          if mr['passed']!=mr['total']:
+                              print('SNAPSHOT_MATERIAL_AVAILABILITY_FAILED_'+str(mr['passed'])+'_OF_'+str(mr['total']))
+                              for failure in mr.get('failures',[]):print('SNAPSHOT_MATERIAL_AVAILABILITY_CASE_'+re.sub(r'[^A-Z0-9]+','_',failure.upper())[:100])
+                          need(mr['total']==20 and mr['passed']==20 and mr['synthetic_only'] is True and mr['decision_count']==0,'MATERIAL_AVAILABILITY_NATIVE_GATE')
+                          print('SNAPSHOT_MATERIAL_AVAILABILITY_20_OK')
                       # Prior immutable storage replay verified at run 52186745056; no repeat needed.
                   shadow_enabled=dt.datetime.now(dt.timezone.utc).date().isoformat()=='2026-12-26' and stage=='capture'
                   shadow_ready=False
