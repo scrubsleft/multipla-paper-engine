@@ -584,8 +584,8 @@ jobs:
                           material_review_ref='107144c7fdcea6c9200c24928000cc4f3b68afd4'
                           pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',material_review_ref,'eb769f2f5652f8e7b262dc1bbf6ddefc9f8ddbede67d4193a4f9b89a4670b7a7')
                           pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',material_review_ref,'7786f3d874f86c87bdea457f541b8a1ee2f30dc08650eab6c3a2575a7459507e')
-                      # Approved receipt-lineage candidate: verify only until integrated PASS.
-                      period_receipt_binding_enabled=stage=='verify'
+                      # Receipt lineage gate 52467240479 PASS; existing bounded H24 trial only.
+                      period_receipt_binding_enabled=stage=='verify' or evolution_trial
                       if period_receipt_binding_enabled:
                           period_receipt_binding_ref='f7f5027bd363695ef239d38ea14d652cd0cfe745'
                           pinned_file('integrations/snapshot-context-light/v1.0/context-light.mjs','integrations/snapshot-context-light/v1.0/context-light.mjs',period_receipt_binding_ref,'d33e97d76be6123e93c82839dddd34207e07893a0d9075d65dd21d81b09c09e7')
