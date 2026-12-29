@@ -19,7 +19,7 @@ name: SNAPSHOT LIVE LIGHT - H24
         type: choice
         options: [verify, capture, finalize]
   schedule:
-    - cron: '3,13,23,33,43,53 * * * *'
+    - cron: '3-53/10 * * * *'
     - cron: '15 0 * * *'
 permissions: {}
 concurrency:
@@ -71,6 +71,17 @@ jobs:
               need(e.get('GITHUB_ACTIONS')=='true' and e.get('GITHUB_REPOSITORY')=='scrubsleft/multipla-paper-engine' and e.get('GITHUB_ACTOR')=='scrubsleft' and e.get('GITHUB_REF')=='refs/heads/main' and e.get('GITHUB_RUN_ATTEMPT')=='1')
               need(e.get('H24_APPROVAL')=='OWNER_APPROVED_20261226_H24','H24_APPROVAL_REQUIRED')
               event=e.get('EVENT_MODE')
+              capture_schedules=('3,13,23,33,43,53 * * * *','3-53/10 * * * *')
+              # Owner requested the 29 Dec rollover recovery. Exact, dated
+              # recovery messages only; every other push remains verify-only.
+              # The existing job actor/repository/attempt guards, slot claims,
+              # daily caps and closed-day retention guards remain mandatory.
+              recovery_stage=None
+              if event=='push' and dt.datetime.now(dt.timezone.utc).date()==dt.date(2026,12,29):
+                  payload=json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes())
+                  message=(payload.get('head_commit') or {}).get('message','').strip()
+                  if message=='PAPER_ONLY rollover recovery 2026-12-29 finalize':recovery_stage='finalize'
+                  elif message=='PAPER_ONLY rollover recovery 2026-12-29 capture':recovery_stage='capture'
               # Bounded prospective PAPER_ONLY continuation after two verified real slots.
               # Existing cron, slot claims and reservations only; never auto-promote.
               def evolution_trial_slot():
@@ -79,17 +90,18 @@ jobs:
                   if anchor.date()!=at.date():return None
                   slot_start=anchor.replace(minute=anchor.minute//10*10+3,second=0,microsecond=0)
                   if not (dt.datetime(2026,12,28,16,43,tzinfo=dt.timezone.utc)<=slot_start<dt.datetime(2026,12,30,0,0,tzinfo=dt.timezone.utc)):return None
-                  if event=='schedule' and e.get('EVENT_SCHEDULE')=='3,13,23,33,43,53 * * * *':return slot_start.strftime('%H%M')
+                  if event=='schedule' and e.get('EVENT_SCHEDULE') in capture_schedules:return slot_start.strftime('%H%M')
+                  if event=='push' and recovery_stage=='capture':return slot_start.strftime('%H%M')
                   if event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY' and e.get('MANUAL_STAGE')=='capture':return slot_start.strftime('%H%M')
                   return None
               trial_slot=evolution_trial_slot()
               need(event in ('schedule','push','workflow_dispatch'),'EVENT_SCOPE')
               if event=='schedule':
                   schedule=e.get('EVENT_SCHEDULE')
-                  need(schedule in ('3,13,23,33,43,53 * * * *','15 0 * * *'),'SCHEDULE_SCOPE')
-                  stage='capture' if schedule.startswith('3,') else 'finalize'
+                  need(schedule in (*capture_schedules,'15 0 * * *'),'SCHEDULE_SCOPE')
+                  stage='capture' if schedule in capture_schedules else 'finalize'
               elif event=='push':
-                  stage='verify' # publication-triggered offline gate only, no provider or cleanup
+                  stage=recovery_stage or 'verify' # dated owner recovery only; all ordinary pushes offline
               else:
                   need(event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY')
                   stage=e['MANUAL_STAGE']
@@ -858,6 +870,9 @@ jobs:
                       print('SNAPSHOT_MATERIAL_AVAILABILITY_TRIAL_'+trial_slot,flush=True)
                   day=dt.datetime.now(dt.timezone.utc).date().isoformat()
                   need(day>='2026-12-26','H24_DATE_SCOPE')
+                  if recovery_stage is not None:
+                      need(day=='2026-12-29','ROLLOVER_RECOVERY_DAY_CHANGED')
+                      print('SNAPSHOT_OWNER_ROLLOVER_RECOVERY_'+recovery_stage.upper(),flush=True)
                   env={**e,'PILOT_MODE':stage,'PAPER_CONFIRM':'PAPER_ONLY','H24_DAY':day}
                   env.pop('H24_ARCHIVE_CATCHUP',None)
                   env.pop('H24_ARCHIVE_ROLLOVER',None)
