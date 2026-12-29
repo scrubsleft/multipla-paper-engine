@@ -584,6 +584,13 @@ jobs:
                           material_review_ref='107144c7fdcea6c9200c24928000cc4f3b68afd4'
                           pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',material_review_ref,'eb769f2f5652f8e7b262dc1bbf6ddefc9f8ddbede67d4193a4f9b89a4670b7a7')
                           pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',material_review_ref,'7786f3d874f86c87bdea457f541b8a1ee2f30dc08650eab6c3a2575a7459507e')
+                      # Approved receipt-lineage candidate: verify only until integrated PASS.
+                      period_receipt_binding_enabled=stage=='verify'
+                      if period_receipt_binding_enabled:
+                          period_receipt_binding_ref='f7f5027bd363695ef239d38ea14d652cd0cfe745'
+                          pinned_file('integrations/snapshot-context-light/v1.0/context-light.mjs','integrations/snapshot-context-light/v1.0/context-light.mjs',period_receipt_binding_ref,'d33e97d76be6123e93c82839dddd34207e07893a0d9075d65dd21d81b09c09e7')
+                          pinned_file('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs',period_receipt_binding_ref,'e2eec7bafc76467af2aef8ce09f29425981955a9fc749e2b87915592bbd17847')
+                          pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',period_receipt_binding_ref,'7e3c2e6e408b3e702979e2124b0b2e8b089fec4c6d6cd86076a7324bf82fe476')
                       # Integrated offline gate 52463117034 passed. Existing bounded PAPER_ONLY trial only.
                       # Retain all original traffic, provider, time, identity and duplicate guards.
                       publication_recovery_enabled=stage=='verify' or evolution_trial
@@ -628,6 +635,13 @@ jobs:
                           pgate=subprocess.run(['node',str(adaptive/'scheduled-context-h24.mjs'),'--selftest-publication-recovery'],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
                           need(pgate.returncode==0 and pgate.stdout.strip()==b'SNAPSHOT_PUBLICATION_RECOVERY_NATIVE_19_OK','PUBLICATION_RECOVERY_NATIVE_GATE')
                           print('SNAPSHOT_PUBLICATION_RECOVERY_NATIVE_19_OK')
+                      if period_receipt_binding_enabled:
+                          bj='import {testOfficialPeriodReceiptBinding} from "./integrations/live-minimal/v1.0/tests.mjs";console.log(JSON.stringify(testOfficialPeriodReceiptBinding()));'
+                          brtest=subprocess.run(['node','--input-type=module','-e',bj],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
+                          need(brtest.returncode==0,'PERIOD_RECEIPT_BINDING_NATIVE_EXECUTION')
+                          br=json.loads(brtest.stdout)
+                          need(br['total']==18 and br['passed']==18 and br['synthetic_only'] is True and br['decision_count']==0,'PERIOD_RECEIPT_BINDING_NATIVE_GATE')
+                          print('SNAPSHOT_PERIOD_RECEIPT_BINDING_NATIVE_18_OK',flush=True)
                       gate=subprocess.run(['node',str(adaptive/'native-gate.mjs'),d],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=30)
                       expected_gate=[('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_'+str(traffic_count)+'_OK').encode(),b'SNAPSHOT_RECEIPT_PAGE_NATIVE_12_OK',b'SNAPSHOT_ARCHIVE_SCOPE_NATIVE_12_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_54_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK',b'SNAPSHOT_REAL_COMPLETION_PLANNING_NATIVE_13_OK',b'SNAPSHOT_REAL_PREKICKOFF_HANDOFF_NATIVE_27_OK',b'SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_32_OK',b'SNAPSHOT_REAL_AVAILABILITY_VERSION_NATIVE_20_OK']
                       if evolution_verify:expected_gate=[('SNAPSHOT_H24_READINESS_TRAFFIC_NATIVE_'+str(traffic_count)+'_OK').encode(),b'SNAPSHOT_RECEIPT_PAGE_NATIVE_12_OK',b'SNAPSHOT_ARCHIVE_SCOPE_NATIVE_12_OK',b'SNAPSHOT_LIVE_READINESS_NATIVE_55_OK',b'SNAPSHOT_REAL_ARCHIVE_CACHE_NATIVE_4_OK',b'SNAPSHOT_REAL_COMPLETION_PLANNING_NATIVE_13_OK',b'SNAPSHOT_REAL_PREKICKOFF_HANDOFF_NATIVE_27_OK',b'SNAPSHOT_SYNTHETIC_PREKICKOFF_HANDOFF_NATIVE_34_OK',b'SNAPSHOT_REAL_AVAILABILITY_VERSION_NATIVE_20_OK',b'SNAPSHOT_FIVE_SPORT_EVOLUTION_NATIVE_33_OK',b'SNAPSHOT_REAL_SCORE_AUTHORITY_1543_OK']
