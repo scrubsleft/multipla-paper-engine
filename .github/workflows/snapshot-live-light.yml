@@ -446,11 +446,11 @@ jobs:
                   # Terminal-claim recovery gate 52481495665 PASS. Preserve bounded trial and compatible finalizer.
                   terminal_claim_enabled=evolution_verify
                   if terminal_claim_enabled:
-                      terminal_claim_ref=soccer_stats_ref
-                      pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',terminal_claim_ref,'aec2456695f1e170f54726daf619b8f86886d23e8e2ec3fcfe976632119b8a11')
+                      terminal_claim_ref='de9117d97d285814e91253afb55b2dbe9881b82f'
+                      pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',terminal_claim_ref,'28f27c65c5ec124b2f9040a1983354fbea4da381a1c26816743e14715ef6c9c5')
                       pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',terminal_claim_ref,'7cfaafcda9cf72055040eae1a470ff9539e4a7b35874353858fe141e43b4b10a')
-                      pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',terminal_claim_ref,'ca6091738da090d0b5bf65de4b943d2285d804ce4a373a034403b0bdc278b6e7')
-                      h24_test_count=164
+                      pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',terminal_claim_ref,'6d1a9983618889477d3a9b5a501cb41fab7f378ea87ad0cce0323cd8477bdc64')
+                      h24_test_count=171
                   elif stage=='capture':
                       # Permanent terminal recovery only; all unrelated trial features expire normally.
                       # Exact nontrial baseline + terminal backport, verified in run 52484144439.
