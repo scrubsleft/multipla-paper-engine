@@ -1,0 +1,36 @@
+name: Offline orchestration check
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  replay:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'scrubsleft/multipla-paper-engine'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out pinned private component
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: scrubsleft/multipla-paper-data
+          ref: 9d7485880554364b7916995af02a0263db914b75
+          token: ${{ secrets.MASTER_OFFLINE_READ_TOKEN }}
+          path: private-component
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Run offline check
+        shell: bash
+        working-directory: private-component
+        run: |
+          if ! python3 -c 'import sys; sys.exit(sys.version_info[:2] != (3, 12))'; then
+            echo 'OFFLINE_CHECK_BLOCKED'
+            exit 1
+          fi
+          if python3 -B -m unittest discover -s tests -p test_operazioni_offline_v92.py >/dev/null 2>&1; then
+            echo 'OFFLINE_CHECK_PASSED'
+          else
+            echo 'OFFLINE_CHECK_FAILED'
+            exit 1
+          fi
