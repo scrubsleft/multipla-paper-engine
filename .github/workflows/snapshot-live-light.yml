@@ -994,6 +994,20 @@ jobs:
                       print('TRACKER006_WHOLE_WORKER_LEGACY_37_OK',flush=True)
                       need(trnew.returncode==0 and trresult=='TRACKER006_NATIVE_64_OK','TRACKER006_PREFLIGHT_NATIVE_REGRESSION_HOLD')
                       print(trresult,flush=True)
+                      # P4 delta: use the same certified temporary dependency tree.
+                      # Replace only local copies after the active-pin gates; never capture on this path.
+                      for dst,source,ref,digest in [
+                          ('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs','9f99bb3bab5080153cd58314518e58656c7ff2ba','ac67e059bb8865e84051290abf257abd97980566ebfcdc026033b980dee3dcaf'),
+                          ('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','90c0ee0d60a9f4ce0b3c42b67b10d9d7c772f211','40b10df8ae321f2255d6cc01125c7a62918ed8d9011a92590f44ed19adc1b6b7'),
+                      ]:
+                          pinned_file(dst,source,ref,digest)
+                      pathlib.Path(d,'integrations/moviodds-fast/worker-v3.1.mjs').write_bytes((troot/'worker-v3.1.mjs').read_bytes())
+                      p4=subprocess.run(['node',str(adaptive/'scheduled-context-h24.mjs'),'--selftest-tracker006',str(troot)],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60)
+                      if p4.returncode!=0:
+                          # Print only a fixed classification, never raw archive or stack.
+                          print('TRACKER006_P4_REPLAY_FAILED',flush=True)
+                      need(p4.returncode==0 and p4.stdout.strip()==b'TRACKER006_P4_DISCOVERY_AND_3_FOREGROUND_REPLAY_OK','TRACKER006_P4_REPLAY_HOLD')
+                      print('TRACKER006_P4_DISCOVERY_AND_3_FOREGROUND_REPLAY_OK',flush=True)
                       print('SNAPSHOT_H24_OFFLINE_GATES_VERIFIED',flush=True)
                       print('SNAPSHOT_H24_INCREMENTAL_QUOTE_ARCHIVE_NATIVE_VERIFIED',flush=True)
                       return 0
