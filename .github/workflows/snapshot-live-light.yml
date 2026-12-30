@@ -145,7 +145,7 @@ jobs:
                   if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip()=='test(006): native archive lifecycle debt delta only':
                       for dst,source,ref,digest in [
                           ('worker-v3.1.mjs','integrations/moviodds-fast/worker-v3.1.mjs','743431ad95fa019183b29fbeb9a7cab6e6867aea','e4ab333d916ec3824b1bceb34892d8bb05337b543a42370bc7e23d7cbc6c3776'),
-                          ('tests-tracker006-preflight-v3.mjs','integrations/moviodds-fast/tests-tracker006-preflight-v3.mjs','86aabdc7da990efd7a8ddd1b3b15c479a47274da','e119fa32577dda8721cba3e1591799b329fa5142748662653a3a32a197ccccc0'),
+                          ('tests-tracker006-preflight-v3.mjs','integrations/moviodds-fast/tests-tracker006-preflight-v3.mjs','0561f256ccc82c14a78c5549543e337575f47639','1e93a15afb0b4bd894ccf414bf37a775e398f286047a192d5707067b9fc73457'),
                           ('archive-v1.json','data/live/moviodds_fast/tracker_archive/2026-12-29/206697801-tracker006-cae1a6d3-de48-4e62-8c31-dba40bc8c76e.json','c60457af0fbc0f808f64694511f17322e8d811e1','0b83dafe85da1ab9a2fdbedce7df7a78e44a89fbd6b16ebaef96e821b0be5777'),
                           ('archive-v2.json','data/live/moviodds_fast/tracker_archive/2026-12-30/206716228-tracker006-9c6d0ead-c118-443a-a194-8ae1ef658e82.json','a3a5ebf466429e026fd7e7922066419311b5fd9c','715e0dc6a7e153a2e887ebab23410e20bd70a39e30eda4839252da082d7a8102'),
                       ]:
