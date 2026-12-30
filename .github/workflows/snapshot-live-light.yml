@@ -166,7 +166,7 @@ jobs:
                           'integrations/live-analysis-quality/v1.0/analysis-quality.mjs':'e71f72080cf251d3dfeca22be72226f3c7fc9b48d63e4fc4c18822bad7d693e4',
                           'integrations/live-audit-010/controls.mjs':'8f8473b338b00f37ce0aa9c3a23b74b2e4449ba7bb0318e042e8a267d87d8db0',
                           'integrations/live-decision-lock/v1.0/decision-lock.mjs':'37529ad67d91d8e6df649f9fbcdc7db3df9dc5dc17887bdf47d638e887126f44',
-                          'integrations/live-evolutivo/evolution.mjs':'b9257009a5338a73c539061c020e3c9f014cce5192f7eb3de82f390d91b12973',
+                          'integrations/live-evolutivo/evolution.mjs':'77803a46fecd04ec259d7db9fd64026c7f6d7ebd68ee7b16592e9730651574da',
                           'integrations/live-fast-check/checks.mjs':'d2e25c49771279c0aad1d672e8a17de6c528a8aa756b899780aa14776cd564e0',
                           'integrations/live-minimal/v1.0/minimal.mjs':'9c06976bdee54b25888b6518b560e09111a4d805990cb7f00a025f93bc0cec28',
                           'integrations/live-rapid-priority/v1.0/priority-rapid.mjs':'f05c2451dbeabf66d4dfe0f1fbf675a2096654ae8963cd93c829b8516c8c15da',
@@ -180,7 +180,7 @@ jobs:
                       for path,digest in pins.items():
                           target=pathlib.Path(d,path)
                           if not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest()!=digest:
-                              pinned_file(path,path,'d275d1549edaadf58937ee2a8c81d009b58b35bc',digest)
+                              pinned_file(path,path,'ea3ba77bd9b76a15c5f0960bb10fcd876ba2b313',digest)
                       env006={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8'}
                       check=subprocess.run(['node','--check','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs'],cwd=d,env=env006,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
                       need(check.returncode==0,'SCOPE006_SYNTAX')
@@ -190,7 +190,15 @@ jobs:
                           chk=subprocess.run(['node','--input-type=module','-e',script006],cwd=d,env=env006,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
                           need(chk.returncode==0 and chk.stdout.strip()==b'SNAPSHOT_006_RESULT_ENTRY_GUARDED','SCOPE006_ENTRY_CHECK')
                           print('SNAPSHOT_006_RESULT_ENTRY_GUARDED',flush=True)
-                      print('SNAPSHOT_006_ADAPTIVE_PINS_D275D154_WORKER_B3B62454',flush=True)
+                      print('SNAPSHOT_006_ADAPTIVE_PINS_EA3BA77B_WORKER_B3B62454',flush=True)
+                  if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip()=='006: pin corrected regulation score projection, verify affected real input only':
+                      load006(False)
+                      pinned_file('input006.json','slots/1513/report.json','527e6ca7a046acbac5a531a692cb7965397fee63','238800df6233b5c380f39c981a0474fe0d6dd85d91bc6ad873127ef95ce6c334')
+                      probe='import {readFileSync} from "node:fs";import {statisticalObservation,statisticalScoreString} from "./integrations/live-evolutivo/evolution.mjs";const rows=JSON.parse(readFileSync("input006.json","utf8")).market_observations.filter(m=>m.sport==="ice_hockey");if(rows.length!==1)process.exit(1);const {sport,stats,captured_utc:capture_utc}=rows[0];const x=statisticalObservation({sport,stats,capture_utc});if(x.state!=="STATISTICAL_PHASE_REVIEW"||x.score!==null||statisticalScoreString(stats,sport)!==null)process.exit(1)'
+                      imported=subprocess.run(['node','--input-type=module','-e',probe],cwd=d,env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8'},stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
+                      need(imported.returncode==0,'SCOPE006_REGULATION_REVIEW_HOLD')
+                      print('SNAPSHOT_006_REGULATION_CONFLICT_HELD',flush=True)
+                      return 0
                   if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip()=='006: align H24 request validator with operator-confirmed Worker, verify pin only':
                       load006(False)
                       probe='import {validateRequest} from "./integrations/moviodds-fast/worker-v3.1.mjs";import {dispatchSpecs} from "./integrations/snapshot-context-light/v1.1/schedule-core.mjs";if(typeof validateRequest!=="function"||typeof dispatchSpecs!=="function")process.exit(1)'
