@@ -19,6 +19,10 @@ name: SNAPSHOT LIVE LIGHT - H24
         required: true
         type: choice
         options: [verify, capture, finalize]
+      expected_slot_utc:
+        description: "Timer only, YYYY-MM-DDTHH:MMZ. Leave blank for manual operations."
+        required: false
+        type: string
   schedule:
     # Re-arm existing schedule after UTC-day delivery interruption. Identical six slots; no added frequency.
     - cron: '3,13,23,33,43,53 * * * *'
@@ -48,6 +52,9 @@ jobs:
           MOVIODDS_API_KEY: ${{ secrets.MOVIODDS_API_KEY }}
           EVENT_MODE: ${{ github.event_name }}
           EVENT_SCHEDULE: ${{ github.event.schedule }}
+          # Switch to render only in the same revision that removes the capture cron.
+          H24_TIMER: 'github'
+          EXPECTED_SLOT_UTC: ${{ inputs.expected_slot_utc }}
           MANUAL_STAGE: ${{ inputs.stage }}
           MANUAL_CONFIRM: ${{ inputs.confirm }}
           H24_SOURCE_COMMIT: '66e2c1e0ae8e416ebc3b3013df15adf6ef5e3e5b'
@@ -112,6 +119,28 @@ jobs:
                   need(event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY')
                   stage=e['MANUAL_STAGE']
               need(stage in ('verify','capture','finalize'),'MODE_INVALID')
+              # The alternate clock may prove delivery while GitHub still owns capture.
+              # Dated inputs are never a request to backfill a past LIVE slot.
+              timer=e['H24_TIMER']
+              need(timer in ('github','render'),'TIMER_CONFIG')
+              expected=e.get('EXPECTED_SLOT_UTC','')
+              def check_timer_slot():
+                  now=dt.datetime.now(dt.timezone.utc)
+                  anchor=now-dt.timedelta(minutes=3)
+                  slot=anchor.replace(minute=anchor.minute//10*10+3,second=0,microsecond=0)
+                  need(now.date()==slot.date() and expected==slot.strftime('%Y-%m-%dT%H:%MZ')
+                       and trial_slot==slot.strftime('%H%M'),'TIMER_SLOT_MISMATCH')
+                  # Leave 180 s for the 160 s capture subprocess. Never cross UTC midnight.
+                  end=min(slot+dt.timedelta(minutes=10),slot.replace(hour=0,minute=0)+dt.timedelta(days=1))
+                  need((end-now).total_seconds()>180,'TIMER_TOO_LATE')
+              if expected:
+                  need(event=='workflow_dispatch' and stage=='capture','TIMER_SCOPE')
+                  check_timer_slot()
+                  if timer=='github':
+                      print('SNAPSHOT_RENDER_PROBE_OK_NO_CAPTURE_'+trial_slot);return 0
+                  print('SNAPSHOT_RENDER_CAPTURE_ACCEPTED_'+trial_slot,flush=True)
+              if event=='schedule' and stage=='capture' and timer!='github':
+                  print('SNAPSHOT_NATIVE_TIMER_RETIRED');return 0
               # No fallback to six-sport pins on an out-of-window capture; never backdate.
               if stage=='capture' and trial_slot is None:
                   print('SNAPSHOT_FIVE_SPORT_ACCEPTANCE_SKIPPED_NO_CURRENT_SLOT');return 0
@@ -1194,6 +1223,7 @@ jobs:
                       print('SNAPSHOT_H24_PERSISTENT_COMPETITION_REGISTRY_RELEASE',flush=True)
                   if stage!='capture':env.pop('MOVIODDS_API_KEY',None)
                   code="import sys,runpy;sys.path.insert(0,sys.argv[1]);runpy.run_module('h24',run_name='__main__')"
+                  if expected:check_timer_slot()
                   result=subprocess.run([sys.executable,'-I','-B','-c',code,d],cwd=d,env=env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=520 if stage=='finalize' else 160)
                   statuses=result.stdout.decode('ascii',errors='strict').strip().splitlines()
                   need(statuses and all(re.fullmatch(r'[A-Z0-9_]{1,120}',s) and not any(x and x in s for x in (token,e.get('MOVIODDS_API_KEY'))) for s in statuses),'H24_STATUS_UNVERIFIED')
