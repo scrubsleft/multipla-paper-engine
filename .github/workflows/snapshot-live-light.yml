@@ -88,14 +88,14 @@ jobs:
                   if message=='PAPER_ONLY rollover recovery 2026-12-30 finalize':recovery_stage='finalize'
                   elif message=='PAPER_ONLY rollover recovery 2026-12-30 capture':recovery_stage='capture'
                   elif message=='PAPER_ONLY H24 terminal claim recovery 2026-12-30 capture':recovery_stage='capture'
-              # Owner-requested bounded 24h PAPER_ONLY continuity bridge through 31 Dec UTC; no permanent trial promotion.
-              # Existing cron, slot claims and reservations only; never auto-promote.
+              # Owner-authorized permanent H24 PAPER_ONLY five-sport path; keep exact certified pins.
+              # Existing cron, slot claims and reservations only; operational acceptance is separately evidenced.
               def evolution_trial_slot():
                   at=dt.datetime.now(dt.timezone.utc)
                   anchor=at-dt.timedelta(minutes=3)
                   if anchor.date()!=at.date():return None
                   slot_start=anchor.replace(minute=anchor.minute//10*10+3,second=0,microsecond=0)
-                  if not (dt.datetime(2026,12,28,16,43,tzinfo=dt.timezone.utc)<=slot_start<dt.datetime(2027,1,1,0,0,tzinfo=dt.timezone.utc)):return None
+                  if slot_start<dt.datetime(2026,12,28,16,43,tzinfo=dt.timezone.utc):return None
                   if event=='schedule' and e.get('EVENT_SCHEDULE') in capture_schedules:return slot_start.strftime('%H%M')
                   if event=='push' and recovery_stage=='capture':return slot_start.strftime('%H%M')
                   if event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY' and e.get('MANUAL_STAGE')=='capture':return slot_start.strftime('%H%M')
@@ -112,6 +112,9 @@ jobs:
                   need(event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY')
                   stage=e['MANUAL_STAGE']
               need(stage in ('verify','capture','finalize'),'MODE_INVALID')
+              # No fallback to six-sport pins on an out-of-window capture; never backdate.
+              if stage=='capture' and trial_slot is None:
+                  print('SNAPSHOT_FIVE_SPORT_ACCEPTANCE_SKIPPED_NO_CURRENT_SLOT');return 0
               # Diagnostic only: a schedule expression identifies its nominal
               # minute, not a unique intended timestamp. Do not backdate LIVE.
               scheduled_minute=explicit_capture_schedules.get(e.get('EVENT_SCHEDULE')) if event=='schedule' and stage=='capture' else None
@@ -246,9 +249,9 @@ jobs:
                       ('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',tp,td),
                   ]:
                       pinned_file(dst,source,ref,digest)
-                  # Owner-approved candidate in offline gate and bounded prospective trial.
-                  # Captures outside the trial retain the original production pins.
-                  # Daily cleanup keeps the tested mixed-format decoder after the trial.
+                  # Owner-approved five-sport continuity in offline gate and eligible captures.
+                  # Invalid capture windows return before loading any pins.
+                  # Daily cleanup keeps the tested mixed-format decoder.
                   evolution_trial=stage=='capture' and trial_slot is not None
                   evolution_verify=stage=='verify' or evolution_trial or stage=='finalize'
                   if evolution_verify:
@@ -998,7 +1001,8 @@ jobs:
                   if evolution_trial:
                       if evolution_trial_slot()!=trial_slot:
                           print('SNAPSHOT_FIVE_SPORT_ACCEPTANCE_SKIPPED_SLOT_CHANGED');return 0
-                      print('SNAPSHOT_FIVE_SPORT_PROSPECTIVE_TRIAL_'+trial_slot,flush=True)
+                      print('SNAPSHOT_FIVE_SPORT_PROSPECTIVE_TRIAL_'+trial_slot,flush=True) # legacy marker for existing readers
+                      print('SNAPSHOT_FIVE_SPORT_PERMANENT_H24_'+trial_slot,flush=True)
                       print('SNAPSHOT_PROVISIONAL_CAPACITY_TRIAL_'+trial_slot,flush=True)
                       print('SNAPSHOT_QUOTE_OVERFLOW_TRIAL_'+trial_slot,flush=True)
                       print('SNAPSHOT_READINESS_REPAIR_TRIAL_'+trial_slot,flush=True)
