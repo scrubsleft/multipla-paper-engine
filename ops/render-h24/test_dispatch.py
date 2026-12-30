@@ -21,6 +21,19 @@ class Timer(unittest.TestCase):
         self.assertIn("TOKEN_PENDING NO_DISPATCH", d.tick(START, "check", ""))
         self.api.assert_called_once_with(d.WORKFLOW, "")
 
+    @patch("builtins.print")
+    def test_verify_is_strictly_offline(self, _):
+        with self.assertRaises(d.Stop):
+            d.tick(START, "verify", "")
+        self.api.assert_not_called()
+        for minute in (0, 3, 26, 53):
+            self.api.reset_mock()
+            self.api.side_effect = [OWNER, {"workflow_run_id": 41}]
+            self.assertIn("OFFLINE run=41",d.tick(START.replace(minute=minute), "verify", TOKEN))
+            self.assertEqual(self.api.call_count, 2)
+            self.api.assert_called_with(d.WORKFLOW+"/dispatches", TOKEN, {"ref": "main", "inputs": {
+                "stage": "verify", "confirm": "PAPER_ONLY"}})
+
     def test_check_owner(self):
         self.api.side_effect = [OWNER, META]
         self.assertEqual(d.tick(START, "check", TOKEN), "CHECK_OWNER_OK NO_DISPATCH")

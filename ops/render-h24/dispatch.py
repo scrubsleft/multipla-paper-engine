@@ -37,9 +37,9 @@ def request(path, token, payload=None):
 
 
 def tick(now, mode, token):
-    if mode not in ("check", "capture"):
+    if mode not in ("check", "verify", "capture"):
         raise Stop("BAD_MODE")
-    if mode == "capture" and not token:
+    if mode != "check" and not token:
         raise Stop("TOKEN_REQUIRED")
     if token:
         if not token.startswith("github_pat_") or token.strip() != token:
@@ -53,13 +53,18 @@ def tick(now, mode, token):
             raise Stop("WORKFLOW_UNAVAILABLE")
         return "CHECK_OWNER_OK NO_DISPATCH" if token else "CHECK_PUBLIC_OK TOKEN_PENDING NO_DISPATCH"
 
-    # Allow two minutes of Render startup jitter, never replay a missed tick.
-    slot = (now - timedelta(minutes=(now.minute - 3) % 10)).replace(second=0, microsecond=0)
-    if (now - slot).total_seconds() >= 120 or now.date() != slot.date():
-        raise Stop("OUTSIDE_START_WINDOW")
-    stamp = slot.strftime("%Y-%m-%dT%H:%MZ")
-    payload = {"ref": "main", "inputs": {
-        "stage": "capture", "confirm": "PAPER_ONLY", "expected_slot_utc": stamp}}
+    if mode == "verify":
+        # Explicit offline GitHub verification. No timestamp, capture or finalizer.
+        inputs = {"stage": "verify", "confirm": "PAPER_ONLY"}
+        stamp = "OFFLINE"
+    else:
+        # Allow two minutes of Render startup jitter, never replay a missed tick.
+        slot = (now - timedelta(minutes=(now.minute - 3) % 10)).replace(second=0, microsecond=0)
+        if (now - slot).total_seconds() >= 120 or now.date() != slot.date():
+            raise Stop("OUTSIDE_START_WINDOW")
+        stamp = slot.strftime("%Y-%m-%dT%H:%MZ")
+        inputs = {"stage": "capture", "confirm": "PAPER_ONLY", "expected_slot_utc": stamp}
+    payload = {"ref": "main", "inputs": inputs}
     print(f"H24 DISPATCH_REQUEST slot={stamp}", flush=True)
     result = request(WORKFLOW + "/dispatches", token, payload)
     run_id = result.get("workflow_run_id")
