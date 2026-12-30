@@ -24,8 +24,7 @@ name: SNAPSHOT LIVE LIGHT - H24
         required: false
         type: string
   schedule:
-    # Re-arm existing schedule after UTC-day delivery interruption. Identical six slots; no added frequency.
-    - cron: '3,13,23,33,43,53 * * * *'
+    # H24 capture is dispatched by Render. Keep the UTC finalizer native.
     - cron: '15 0 * * *'
 permissions: {}
 concurrency:
@@ -53,7 +52,7 @@ jobs:
           EVENT_MODE: ${{ github.event_name }}
           EVENT_SCHEDULE: ${{ github.event.schedule }}
           # Switch to render only in the same revision that removes the capture cron.
-          H24_TIMER: 'github'
+          H24_TIMER: 'render'
           EXPECTED_SLOT_UTC: ${{ inputs.expected_slot_utc }}
           MANUAL_STAGE: ${{ inputs.stage }}
           MANUAL_CONFIRM: ${{ inputs.confirm }}
