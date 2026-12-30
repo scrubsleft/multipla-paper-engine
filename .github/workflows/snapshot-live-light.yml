@@ -161,8 +161,10 @@ jobs:
                   if time.monotonic()-last_pin_read>2:c.close()
                   try:
                       c.request('GET',root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'snapshot-light-loader'})
-                      r=c.getresponse();raw=r.read(1024*1024+1)
-                      need(r.status==200,'PRIVATE_API_HTTP_'+str(r.status));need(len(raw)<=1024*1024,'PRIVATE_API_BODY_CAP')
+                      # A pinned H24 report may be 970 KiB before base64 JSON wrapping.
+                      cap=2*1024*1024 if re.fullmatch(r'/contents/(?:data/live/snapshot_light/\d{4}-\d\d-\d\d/retained/)?slots/\d{4}/report\.json\?ref=[a-f0-9]{40}',path) else 1024*1024
+                      r=c.getresponse();raw=r.read(cap+1)
+                      need(r.status==200,'PRIVATE_API_HTTP_'+str(r.status));need(len(raw)<=cap,'PRIVATE_API_BODY_CAP')
                       last_pin_read=time.monotonic()
                       return json.loads(raw)
                   except Exception:
@@ -443,11 +445,11 @@ jobs:
                   # Terminal-claim recovery gate 52481495665 PASS. Preserve bounded trial and compatible finalizer.
                   terminal_claim_enabled=evolution_verify
                   if terminal_claim_enabled:
-                      terminal_claim_ref='b0e51e7fe81a383feef02db6cdf77624b6bb6fda'
-                      pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',terminal_claim_ref,'d1ab67d27d9f060853eb94802b0ca2937839b6757e8a221f45d48ce9b4ba71ba')
-                      pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',terminal_claim_ref,'462e131241a0ef4dbf02bfd5fb86421b882d5618f66f03e85058bfce7672cb19')
-                      pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',terminal_claim_ref,'f2bc78a391d8c18dfec0dddc7c4ec6a3c286c5e4157646a7b579c64e16033e39')
-                      h24_test_count=154
+                      terminal_claim_ref='3f4d46a11386223d6bf8f4756e0f977cff091cba'
+                      pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',terminal_claim_ref,'3bf730dc64b58033479c31987b170aaa9880a3ef6cf4bd215f72a3738ec4ee06')
+                      pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',terminal_claim_ref,'7cfaafcda9cf72055040eae1a470ff9539e4a7b35874353858fe141e43b4b10a')
+                      pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',terminal_claim_ref,'821054452b34be689dab910b79df3b46369362466c93fd03d94b49d1f0aa1a08')
+                      h24_test_count=159
                   elif stage=='capture':
                       # Permanent terminal recovery only; all unrelated trial features expire normally.
                       # Exact nontrial baseline + terminal backport, verified in run 52484144439.
