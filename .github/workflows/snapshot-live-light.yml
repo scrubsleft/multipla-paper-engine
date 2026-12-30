@@ -141,6 +141,26 @@ jobs:
                       raw=base64.b64decode(f['content']);need(hashlib.sha256(raw).hexdigest()==expected,'PRIVATE_SOURCE_HASH_'+re.sub(r'[^A-Z0-9]+','_',filename.upper())[-70:]+'_'+commit[:8].upper()+'_'+hashlib.sha256(raw).hexdigest().upper()+'_'+hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest().upper())
                       need(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==f['sha'],'PRIVATE_SOURCE_BLOB')
                       out=pathlib.Path(d,filename);out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(raw)
+                  # Owner-requested 006 delta-only offline verification. Existing actor,
+                  # private-repository and hash gates above remain mandatory.
+                  if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip()=='test(006): native signed profile V3 delta only':
+                      for dst,source,ref,digest in [
+                          ('worker-v3.1.mjs','integrations/moviodds-fast/worker-v3.1.mjs','a15ee0c0b31d58c31fa755313da8daca48de7738','899015a2af6b271ccd48b58aa04519f9afd0cbc87abafafa22ba895757579285'),
+                          ('tests-tracker006-preflight-v3.mjs','integrations/moviodds-fast/tests-tracker006-preflight-v3.mjs','333de8fb57bee2748fc0ec93ed09e98f898ae3c3','c3e9fc75ac00071ec50457fd060554a82589e4c1fd0b9497390785e7573a6cb5'),
+                          ('archive-v1.json','data/live/moviodds_fast/tracker_archive/2026-12-29/206697801-tracker006-cae1a6d3-de48-4e62-8c31-dba40bc8c76e.json','c60457af0fbc0f808f64694511f17322e8d811e1','0b83dafe85da1ab9a2fdbedce7df7a78e44a89fbd6b16ebaef96e821b0be5777'),
+                          ('archive-v2.json','data/live/moviodds_fast/tracker_archive/2026-12-30/206716228-tracker006-9c6d0ead-c118-443a-a194-8ae1ef658e82.json','a3a5ebf466429e026fd7e7922066419311b5fd9c','715e0dc6a7e153a2e887ebab23410e20bd70a39e30eda4839252da082d7a8102'),
+                      ]:
+                          pinned_file(dst,source,ref,digest)
+                      offline_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
+                      for filename in ('worker-v3.1.mjs','tests-tracker006-preflight-v3.mjs'):
+                          syntax=subprocess.run(['node','--check',filename],cwd=d,env=offline_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
+                          need(syntax.returncode==0,'TRACKER006_PROFILE_V3_SYNTAX_HOLD')
+                      result=subprocess.run(['node','tests-tracker006-preflight-v3.mjs','--capacity-profile-v3'],cwd=d,env=offline_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=60)
+                      marker=result.stdout.decode('ascii',errors='strict').strip()
+                      if re.fullmatch(r'TRACKER006_PROFILE_V3_NATIVE_FAILED_[A-Z0-9_,]{1,2048}',marker):print(marker,flush=True)
+                      need(result.returncode==0 and marker=='TRACKER006_PROFILE_V3_NATIVE_20_OK','TRACKER006_PROFILE_V3_NATIVE_HOLD')
+                      print(marker,flush=True)
+                      return 0
                   bp=e['BASE_SOURCE_COMMIT'];hp=e['H24_SOURCE_COMMIT'];ap=e['ADAPTIVE_SOURCE_COMMIT']
                   rp=e['H24_REPAIR_SOURCE_COMMIT'] # verified repair active
                   cp=e['H24_CATALOG_SOURCE_COMMIT'] # catalog preflight verified
