@@ -171,7 +171,7 @@ jobs:
                           'integrations/live-minimal/v1.0/minimal.mjs':'9c06976bdee54b25888b6518b560e09111a4d805990cb7f00a025f93bc0cec28',
                           'integrations/live-rapid-priority/v1.0/priority-rapid.mjs':'f05c2451dbeabf66d4dfe0f1fbf675a2096654ae8963cd93c829b8516c8c15da',
                           'integrations/live-time-safe/v1.0/time-safe.mjs':'f78ee10b267ff5c910b9421824cf8709a4c196b765c16d30c23090162eea05c3',
-                          'integrations/moviodds-fast/worker-v3.1.mjs':'fbdfa0a9affb644e1b8c5c138ddff51768465fad888427e290279cb10c442ef2',
+                          'integrations/moviodds-fast/worker-v3.1.mjs':'5ee38a30ae24c60fc8880c7489990c2cd1f0ba1e8468f982e08e969b069c9c87',
                           'integrations/snapshot-context-light/v1.0/context-light.mjs':'d33e97d76be6123e93c82839dddd34207e07893a0d9075d65dd21d81b09c09e7',
                           'integrations/snapshot-context-light/v1.1/adaptive-context.mjs':'4d1ab311d654de5d684d6a30cc3828a9b7a1fa7590201c5137c2f77685eb2809',
                           'integrations/snapshot-context-light/v1.1/schedule-core.mjs':'d3a85b36e978532c256c9da9dfb02cd5c4c892ca46add7e98fd1cca85e897258',
@@ -180,9 +180,7 @@ jobs:
                       for path,digest in pins.items():
                           target=pathlib.Path(d,path)
                           if not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest()!=digest:
-                              # Keep the outbound validator compatible with the attested Worker until its own cutover.
-                              ref='dd10bb423c3ee33610bbda9ce1998ba692f4f825' if path=='integrations/moviodds-fast/worker-v3.1.mjs' else 'd275d1549edaadf58937ee2a8c81d009b58b35bc'
-                              pinned_file(path,path,ref,digest)
+                              pinned_file(path,path,'d275d1549edaadf58937ee2a8c81d009b58b35bc',digest)
                       env006={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8'}
                       check=subprocess.run(['node','--check','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs'],cwd=d,env=env006,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
                       need(check.returncode==0,'SCOPE006_SYNTAX')
@@ -192,13 +190,13 @@ jobs:
                           chk=subprocess.run(['node','--input-type=module','-e',script006],cwd=d,env=env006,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
                           need(chk.returncode==0 and chk.stdout.strip()==b'SNAPSHOT_006_RESULT_ENTRY_GUARDED','SCOPE006_ENTRY_CHECK')
                           print('SNAPSHOT_006_RESULT_ENTRY_GUARDED',flush=True)
-                      print('SNAPSHOT_006_ADAPTIVE_PINS_D275D154',flush=True)
-                  if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip()=='006: stage only effective H24 pins and verify guarded readback bindings':
+                      print('SNAPSHOT_006_ADAPTIVE_PINS_D275D154_WORKER_B3B62454',flush=True)
+                  if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip()=='006: align H24 request validator with operator-confirmed Worker, verify pin only':
                       load006(False)
-                      probe='import {runAvailablePaperResultRevisions006,readPaperResultQueue006,runPaperAutomaticResults006} from "./integrations/live-minimal/v1.0/minimal.mjs";if(![runAvailablePaperResultRevisions006,readPaperResultQueue006,runPaperAutomaticResults006].every(x=>typeof x==="function"))process.exit(1)'
+                      probe='import {validateRequest} from "./integrations/moviodds-fast/worker-v3.1.mjs";import {dispatchSpecs} from "./integrations/snapshot-context-light/v1.1/schedule-core.mjs";if(typeof validateRequest!=="function"||typeof dispatchSpecs!=="function")process.exit(1)'
                       imported=subprocess.run(['node','--input-type=module','-e',probe],cwd=d,env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8'},stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
-                      need(imported.returncode==0,'SCOPE006_BINDINGS_HOLD')
-                      print('SNAPSHOT_006_READBACK_BINDINGS_VERIFIED',flush=True)
+                      need(imported.returncode==0,'SCOPE006_VALIDATOR_IMPORT_HOLD')
+                      print('SNAPSHOT_006_VALIDATOR_B3B62454_IMPORTED',flush=True)
                       return 0
                   if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip()=='006: wire guarded H24 results and Tracker discovery, validate new pins only':
                       load006(True)
