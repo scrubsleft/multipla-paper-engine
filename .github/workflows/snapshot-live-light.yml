@@ -65,7 +65,6 @@ jobs:
           umask 077
           python3 -I - <<'PY'
           import base64, datetime as dt, hashlib, http.client, json, os, pathlib, re, ssl, subprocess, sys, tempfile, time
-          from concurrent.futures import ThreadPoolExecutor
           class GateStop(Exception): pass
           def need(ok,code='GATE_REJECTED'):
               if not ok: raise GateStop(code)
@@ -135,31 +134,13 @@ jobs:
                   finally:c.close()
               repo=get('');need(repo.get('full_name')=='scrubsleft/multipla-paper-data' and repo.get('private') is True and repo.get('default_branch')=='main','PRIVATE_DESTINATION_REQUIRED')
               with tempfile.TemporaryDirectory() as d:
-                  pending_pins={}
-                  pin_counts=[0]
-                  def load_pin(spec):
-                      filename,source,commit,expected=spec
+                  def pinned_file(filename,source,commit,expected):
+                      need(re.fullmatch(r'[a-f0-9]{40}',commit) and re.fullmatch(r'[a-f0-9]{64}',expected),'PIN_SCOPE')
                       f=get('/contents/'+source+'?ref='+commit)
                       need(f.get('encoding')=='base64' and f.get('type')=='file','PRIVATE_SOURCE_SCHEMA')
                       raw=base64.b64decode(f['content']);need(hashlib.sha256(raw).hexdigest()==expected,'PRIVATE_SOURCE_HASH_'+re.sub(r'[^A-Z0-9]+','_',filename.upper())[-70:]+'_'+commit[:8].upper()+'_'+hashlib.sha256(raw).hexdigest().upper()+'_'+hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest().upper())
                       need(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==f['sha'],'PRIVATE_SOURCE_BLOB')
-                      return filename,raw
-                  def write_pin(item):
-                      filename,raw=item
                       out=pathlib.Path(d,filename);out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(raw)
-                  def pinned_file(filename,source,commit,expected):
-                      need(re.fullmatch(r'[a-f0-9]{40}',commit) and re.fullmatch(r'[a-f0-9]{64}',expected),'PIN_SCOPE')
-                      spec=(filename,source,commit,expected)
-                      if stage=='capture':
-                          pending_pins[filename]=spec;pin_counts[0]+=1
-                      else:write_pin(load_pin(spec))
-                  def flush_pins():
-                      if not pending_pins:return
-                      specs=list(pending_pins.values())
-                      with ThreadPoolExecutor(max_workers=3) as pool:items=list(pool.map(load_pin,specs))
-                      for item in items:write_pin(item)
-                      print(f'SNAPSHOT_ACTIVE_PIN_DOWNLOADS_{len(specs)}_OF_{pin_counts[0]}',flush=True)
-                      pending_pins.clear();pin_counts[0]=0
                   bp=e['BASE_SOURCE_COMMIT'];hp=e['H24_SOURCE_COMMIT'];ap=e['ADAPTIVE_SOURCE_COMMIT']
                   rp=e['H24_REPAIR_SOURCE_COMMIT'] # verified repair active
                   cp=e['H24_CATALOG_SOURCE_COMMIT'] # catalog preflight verified
@@ -466,7 +447,6 @@ jobs:
                           "assert all(h.h.catalog_classification(dict(m,away='Unknown unverified club'),m['sport'])[0]=='REVIEW' for m in rows if m['league'] in ('Argentina Liga Nacional','Jamaica Premier League'))\n"
                           "h.h.REGISTRY=old;print('H24_CATALOG_RESIDUAL_REPLAY_5_OK')\n"
                       )
-                  flush_pins()
                   tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.PIPE if stage=='verify' else subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
                   if stage=='verify':
                       for line in tested.stdout.decode('ascii',errors='ignore').splitlines():
@@ -679,7 +659,6 @@ jobs:
                       publication_recovery_enabled=stage=='verify' or evolution_trial
                       if publication_recovery_enabled:
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','559d7d8c23ac00fc4f3bf76eebbfe5792e42b6d5','b150d0b7f753c9f2053f6f11c3368225412008ab9d062776cc9a8e674b8482a1')
-                      flush_pins()
                       if stage=='verify':
                           cc=(
                               'import {readFileSync} from "node:fs";'
@@ -968,7 +947,6 @@ jobs:
                   if shadow_enabled:
                       try:
                           pinned_file('parallel_test.py','integrations/snapshot-context-light/v1.1/parallel-test.py','f21c56703bee21140e08ae34039b01caefe15fa2','9b01811aee9d49729770336489a2af05f295c2086ce60e950ab943847a91b29a')
-                          flush_pins()
                           st=subprocess.run([sys.executable,'-I','-B','-c',"import sys;sys.path.insert(0,sys.argv[1]);import parallel_test as p;assert p.selftest()",d],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=25)
                           shadow_ready=st.returncode==0
                       except Exception:
