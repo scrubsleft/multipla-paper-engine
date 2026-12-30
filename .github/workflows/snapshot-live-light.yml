@@ -124,14 +124,22 @@ jobs:
                   print('SNAPSHOT_CRON_LEGACY_EXPRESSION',flush=True)
               token=e['PAPER_DATA_TOKEN'];need(bool(token),'ARCHIVE_TOKEN_REQUIRED')
               root='/repos/scrubsleft/multipla-paper-data'
+              # Reuse one TLS connection for sequential private reads, preserving every pin.
+              pin_client=http.client.HTTPSConnection('api.github.com',timeout=6,context=ssl.create_default_context())
+              last_pin_read=0.0
               def get(path):
-                  c=http.client.HTTPSConnection('api.github.com',timeout=6,context=ssl.create_default_context())
+                  nonlocal last_pin_read
+                  c=pin_client
+                  if time.monotonic()-last_pin_read>2:c.close()
                   try:
                       c.request('GET',root+path,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','X-GitHub-Api-Version':'2022-11-28','User-Agent':'snapshot-light-loader'})
                       r=c.getresponse();raw=r.read(1024*1024+1)
                       need(r.status==200,'PRIVATE_API_HTTP_'+str(r.status));need(len(raw)<=1024*1024,'PRIVATE_API_BODY_CAP')
+                      last_pin_read=time.monotonic()
                       return json.loads(raw)
-                  finally:c.close()
+                  except Exception:
+                      c.close()
+                      raise
               repo=get('');need(repo.get('full_name')=='scrubsleft/multipla-paper-data' and repo.get('private') is True and repo.get('default_branch')=='main','PRIVATE_DESTINATION_REQUIRED')
               with tempfile.TemporaryDirectory() as d:
                   def pinned_file(filename,source,commit,expected):
@@ -141,6 +149,40 @@ jobs:
                       raw=base64.b64decode(f['content']);need(hashlib.sha256(raw).hexdigest()==expected,'PRIVATE_SOURCE_HASH_'+re.sub(r'[^A-Z0-9]+','_',filename.upper())[-70:]+'_'+commit[:8].upper()+'_'+hashlib.sha256(raw).hexdigest().upper()+'_'+hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest().upper())
                       need(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==f['sha'],'PRIVATE_SOURCE_BLOB')
                       out=pathlib.Path(d,filename);out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(raw)
+                  # 006: same bounded H24 capture. No release manifest or collector activation.
+                  def load006(delta_only):
+                      pins={
+                          'integrations/live-analysis-quality/v1.0/analysis-quality.mjs':'e71f72080cf251d3dfeca22be72226f3c7fc9b48d63e4fc4c18822bad7d693e4',
+                          'integrations/live-audit-010/controls.mjs':'8f8473b338b00f37ce0aa9c3a23b74b2e4449ba7bb0318e042e8a267d87d8db0',
+                          'integrations/live-decision-lock/v1.0/decision-lock.mjs':'37529ad67d91d8e6df649f9fbcdc7db3df9dc5dc17887bdf47d638e887126f44',
+                          'integrations/live-evolutivo/evolution.mjs':'b9257009a5338a73c539061c020e3c9f014cce5192f7eb3de82f390d91b12973',
+                          'integrations/live-fast-check/checks.mjs':'d2e25c49771279c0aad1d672e8a17de6c528a8aa756b899780aa14776cd564e0',
+                          'integrations/live-minimal/v1.0/minimal.mjs':'462b53d41d402953059e701bc2c22f0f52935dd526aee47a723e3efb05de503d',
+                          'integrations/live-rapid-priority/v1.0/priority-rapid.mjs':'f05c2451dbeabf66d4dfe0f1fbf675a2096654ae8963cd93c829b8516c8c15da',
+                          'integrations/live-time-safe/v1.0/time-safe.mjs':'f78ee10b267ff5c910b9421824cf8709a4c196b765c16d30c23090162eea05c3',
+                          'integrations/moviodds-fast/worker-v3.1.mjs':'fbdfa0a9affb644e1b8c5c138ddff51768465fad888427e290279cb10c442ef2',
+                          'integrations/snapshot-context-light/v1.0/context-light.mjs':'d33e97d76be6123e93c82839dddd34207e07893a0d9075d65dd21d81b09c09e7',
+                          'integrations/snapshot-context-light/v1.1/adaptive-context.mjs':'4d1ab311d654de5d684d6a30cc3828a9b7a1fa7590201c5137c2f77685eb2809',
+                          'integrations/snapshot-context-light/v1.1/schedule-core.mjs':'d3a85b36e978532c256c9da9dfb02cd5c4c892ca46add7e98fd1cca85e897258',
+                          'integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs':'c1ca86acb7c61f3763b062b1ae3fe2c3d32b973e6ca1855c98b252bbbbeaa5d2',
+                      }
+                      for path,digest in pins.items():
+                          target=pathlib.Path(d,path)
+                          if not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest()!=digest:
+                              pinned_file(path,path,'dd10bb423c3ee33610bbda9ce1998ba692f4f825',digest)
+                      env006={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8'}
+                      check=subprocess.run(['node','--check','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs'],cwd=d,env=env006,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
+                      need(check.returncode==0,'SCOPE006_SYNTAX')
+                      if delta_only:
+                          pinned_file('manifest006.json','data/live/paper_audits/2026-12-30_prospective_006_previous_cycle_inventory.json','5ab12c4219a3b3e56dc5e36ed9b33352d954edaf','82a9afb72c42339fe65642abb3e0041eb7941b30586ba60638da1779c5c6bfa3')
+                          script006="import {readFileSync} from \"node:fs\";import {openExecutionPass} from \"./integrations/live-minimal/v1.0/minimal.mjs\";\nconst proof={verified:true,path:\"data/live/paper_audits/2026-12-30_prospective_006_previous_cycle_inventory.json\",ref:\"5ab12c4219a3b3e56dc5e36ed9b33352d954edaf\",blob:\"435b379ab1289b4a73d15ba631ae18e55a4b381e\",manifest:JSON.parse(readFileSync(\"manifest006.json\",\"utf8\"))};\nfor(const command of [\"FULL TEST LIVE\",\"LIVE NOW RAPIDO\"]){\n const p=openExecutionPass(async()=>{throw Error(\"READ\");},{command,resultReview:{reset_proof:proof}});\n const first=p.verifyConfiguredResults006();if(first!==p.verifyConfiguredResults006())throw Error(\"DUPLICATE\");\n const {review,writer}=await first;if(review.state!==\"PREPARED_NOT_ACTIVE\"||writer.written!==0||writer.state!==review.state)throw Error(\"GUARD\");\n}console.log(\"SNAPSHOT_006_RESULT_ENTRY_GUARDED\");"
+                          chk=subprocess.run(['node','--input-type=module','-e',script006],cwd=d,env=env006,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
+                          need(chk.returncode==0 and chk.stdout.strip()==b'SNAPSHOT_006_RESULT_ENTRY_GUARDED','SCOPE006_ENTRY_CHECK')
+                          print('SNAPSHOT_006_RESULT_ENTRY_GUARDED',flush=True)
+                      print('SNAPSHOT_006_ADAPTIVE_PINS_DD10BB42',flush=True)
+                  if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip()=='006: wire guarded H24 results and Tracker discovery, validate new pins only':
+                      load006(True)
+                      return 0
                   # 006 finite archive lifecycle, delta-only on existing verify path.
                   if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip()=='test(006): native archive lifecycle debt delta only':
                       for dst,source,ref,digest in [
@@ -1071,6 +1113,7 @@ jobs:
                       print('SNAPSHOT_H24_OFFLINE_GATES_VERIFIED',flush=True)
                       print('SNAPSHOT_H24_INCREMENTAL_QUOTE_ARCHIVE_NATIVE_VERIFIED',flush=True)
                       return 0
+                  pin_client.close()
                   print('SNAPSHOT_H24_PRECAPTURE_ELAPSED_MS_'+str(int((time.monotonic()-started)*1000)),flush=True)
                   # Do not let a delayed gate acquire another slot under the candidate.
                   if evolution_trial:
@@ -1121,6 +1164,7 @@ jobs:
                       return result.returncode
                   if dt.datetime.now(dt.timezone.utc).date().isoformat()!=day:
                       print('SNAPSHOT_ADAPTIVE_SKIPPED_DAY_BOUNDARY');return 0
+                  load006(False)
                   elapsed=time.monotonic()-started
                   print('SNAPSHOT_H24_PRE_ADAPTIVE_ELAPSED_MS_'+str(int(elapsed*1000)),flush=True)
                   left=min(100,250-elapsed)
