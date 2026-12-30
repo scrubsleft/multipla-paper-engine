@@ -968,6 +968,29 @@ jobs:
                       utest=subprocess.run(['node',str(pathlib.Path(d,'unicode-worker/tests-v3.1.mjs'))],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=30)
                       need(utest.returncode==0 and utest.stdout.decode('utf-8').splitlines()[-1]=='TOTAL 37','WORKER_UNICODE_CANDIDATE_NATIVE_FAILED')
                       print('WORKER_UNICODE_CANDIDATE_NATIVE_37_OK',flush=True)
+                      # Tracker 006 offline gate only. No Cloudflare bindings, real credentials or provider requests.
+                      for dst,source,ref,digest in [
+                          ('worker-v3.1.mjs','integrations/moviodds-fast/worker-v3.1.mjs','47c8cc7538a2c4faceab8e4f38bca4abf81b5468','1724637d49e19118e58cc4d14923888a47d45273149de126813fbd4ac29e747a'),
+                          ('tests-v3.1.mjs','integrations/moviodds-fast/tests-v3.1.mjs','e2d6e4896360a39d19a2ca578cbeafa22c7395ee','6af59168389f32aa92cc11c2c460f3aba998f2187539ea06c1849cd0f85a6b73'),
+                          ('tests-tracker006-preflight-v3.mjs','integrations/moviodds-fast/tests-tracker006-preflight-v3.mjs','a605d86e4dfa45228e252484eff5f99b2aa37ee2','e59bbb320e8e870515414deeb6f5cacde9fae06539e158543f1b6e0089f3d404'),
+                          ('archive-v1.json','data/live/moviodds_fast/tracker_archive/2026-12-29/206697801-tracker006-cae1a6d3-de48-4e62-8c31-dba40bc8c76e.json','c60457af0fbc0f808f64694511f17322e8d811e1','0b83dafe85da1ab9a2fdbedce7df7a78e44a89fbd6b16ebaef96e821b0be5777'),
+                          ('archive-v2.json','data/live/moviodds_fast/tracker_archive/2026-12-30/206716228-tracker006-9c6d0ead-c118-443a-a194-8ae1ef658e82.json','a3a5ebf466429e026fd7e7922066419311b5fd9c','715e0dc6a7e153a2e887ebab23410e20bd70a39e30eda4839252da082d7a8102'),
+                      ]:
+                          pinned_file('tracker006-native/'+dst,source,ref,digest)
+                      troot=pathlib.Path(d,'tracker006-native')
+                      trsyntax=subprocess.run(['node','--check',str(troot/'worker-v3.1.mjs')],cwd=d,env=test_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
+                      need(trsyntax.returncode==0,'TRACKER006_NATIVE_SYNTAX_FAILED')
+                      trlegacy=subprocess.run(['node',str(troot/'tests-v3.1.mjs')],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=30)
+                      trnew=subprocess.run(['node',str(troot/'tests-tracker006-preflight-v3.mjs')],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=60)
+                      trlines=trlegacy.stdout.decode('utf-8',errors='strict').splitlines()
+                      legacy_ok=trlegacy.returncode==0 and trlines and trlines[-1]=='TOTAL 37'
+                      if not legacy_ok:print('TRACKER006_LEGACY_PASSED_'+str(sum(x.startswith('PASS ') for x in trlines)),flush=True)
+                      trresult=trnew.stdout.decode('ascii',errors='strict').strip()
+                      if re.fullmatch(r'TRACKER006_NATIVE_FAILED_[A-Z0-9_,]{1,2048}',trresult):print(trresult,flush=True)
+                      need(legacy_ok,'TRACKER006_LEGACY_NATIVE_REGRESSION_HOLD')
+                      print('TRACKER006_WHOLE_WORKER_LEGACY_37_OK',flush=True)
+                      need(trnew.returncode==0 and trresult=='TRACKER006_NATIVE_34_OK','TRACKER006_PREFLIGHT_NATIVE_REGRESSION_HOLD')
+                      print(trresult,flush=True)
                       print('SNAPSHOT_H24_OFFLINE_GATES_VERIFIED',flush=True)
                       print('SNAPSHOT_H24_INCREMENTAL_QUOTE_ARCHIVE_NATIVE_VERIFIED',flush=True)
                       return 0
