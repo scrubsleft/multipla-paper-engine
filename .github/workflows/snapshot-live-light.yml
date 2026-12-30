@@ -143,7 +143,8 @@ jobs:
                       out=pathlib.Path(d,filename);out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(raw)
                   # Owner-requested 006 delta-only offline verification. Existing actor,
                   # private-repository and hash gates above remain mandatory.
-                  if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip()=='test(006): native signed profile V3 delta only':
+                  if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip() in ('test(006): native signed profile V3 delta only','test(006): native scoped compaction V2 delta only'):
+                      delta_compact=(json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip()=='test(006): native scoped compaction V2 delta only'
                       for dst,source,ref,digest in [
                           ('worker-v3.1.mjs','integrations/moviodds-fast/worker-v3.1.mjs','a15ee0c0b31d58c31fa755313da8daca48de7738','899015a2af6b271ccd48b58aa04519f9afd0cbc87abafafa22ba895757579285'),
                           ('tests-tracker006-preflight-v3.mjs','integrations/moviodds-fast/tests-tracker006-preflight-v3.mjs','333de8fb57bee2748fc0ec93ed09e98f898ae3c3','c3e9fc75ac00071ec50457fd060554a82589e4c1fd0b9497390785e7573a6cb5'),
@@ -151,14 +152,18 @@ jobs:
                           ('archive-v2.json','data/live/moviodds_fast/tracker_archive/2026-12-30/206716228-tracker006-9c6d0ead-c118-443a-a194-8ae1ef658e82.json','a3a5ebf466429e026fd7e7922066419311b5fd9c','715e0dc6a7e153a2e887ebab23410e20bd70a39e30eda4839252da082d7a8102'),
                       ]:
                           pinned_file(dst,source,ref,digest)
+                      if delta_compact:
+                          pinned_file('tests-tracker006-preflight-v3.mjs','integrations/moviodds-fast/tests-tracker006-preflight-v3.mjs','07c2503eca93479f754ed181462549462c748b15','e04c5bb2fcefd1b1051324b7173296df8c9551c5e3cc8bb9bd6449b328eb85d8')
+                          pinned_file('archive-v2-small.json','data/live/moviodds_fast/tracker_archive/2026-12-30/206723445-tracker006-3811d036-1af9-43da-a363-2c1f1385d923.json','04d29e9561b055ee4f98c70df74d543ce0a437a6','55787169b5dd13a2fdc825880c8d86aba8f02e64408e26a06b291e42be12b827')
+                          pinned_file('archive-v2-large.json','data/live/moviodds_fast/tracker_archive/2026-12-30/206723445-tracker006-e59bba8b-866f-4136-a2ee-8d23e6630964.json','f183f58ee95a72998c850d2ebac12f64a73fe833','e12bfb98ef00bb0b2eab954da9de69ffeddc74f53304f47a382d4b4168a11b9e')
                       offline_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
                       for filename in ('worker-v3.1.mjs','tests-tracker006-preflight-v3.mjs'):
                           syntax=subprocess.run(['node','--check',filename],cwd=d,env=offline_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
                           need(syntax.returncode==0,'TRACKER006_PROFILE_V3_SYNTAX_HOLD')
-                      result=subprocess.run(['node','tests-tracker006-preflight-v3.mjs','--capacity-profile-v3'],cwd=d,env=offline_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=60)
+                      result=subprocess.run(['node','tests-tracker006-preflight-v3.mjs','--compact-v2-delta' if delta_compact else '--capacity-profile-v3'],cwd=d,env=offline_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=60)
                       marker=result.stdout.decode('ascii',errors='strict').strip()
-                      if re.fullmatch(r'TRACKER006_PROFILE_V3_NATIVE_FAILED_[A-Z0-9_,]{1,2048}',marker):print(marker,flush=True)
-                      need(result.returncode==0 and marker=='TRACKER006_PROFILE_V3_NATIVE_20_OK','TRACKER006_PROFILE_V3_NATIVE_HOLD')
+                      if re.fullmatch(r'TRACKER006_(?:PROFILE_V3|COMPACT_V2)_NATIVE_FAILED_[A-Z0-9_,]{1,2048}',marker):print(marker,flush=True)
+                      need(result.returncode==0 and marker==('TRACKER006_COMPACT_V2_NATIVE_6_OK' if delta_compact else 'TRACKER006_PROFILE_V3_NATIVE_20_OK'),'TRACKER006_PROFILE_V3_NATIVE_HOLD')
                       print(marker,flush=True)
                       return 0
                   bp=e['BASE_SOURCE_COMMIT'];hp=e['H24_SOURCE_COMMIT'];ap=e['ADAPTIVE_SOURCE_COMMIT']
