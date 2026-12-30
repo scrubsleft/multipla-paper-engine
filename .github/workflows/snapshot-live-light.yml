@@ -191,6 +191,7 @@ jobs:
                       need(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==f['sha'],'PRIVATE_SOURCE_BLOB')
                       out=pathlib.Path(d,filename);out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(raw)
                   # 006: same bounded H24 capture. No release manifest or collector activation.
+                  soccer_stats_ref='8cc8cb9b22f3c8191965b69fcf01121314ee2fcf'
                   def load006(delta_only):
                       pins={
                           'integrations/live-analysis-quality/v1.0/analysis-quality.mjs':'e71f72080cf251d3dfeca22be72226f3c7fc9b48d63e4fc4c18822bad7d693e4',
@@ -204,13 +205,13 @@ jobs:
                           'integrations/moviodds-fast/worker-v3.1.mjs':'5ee38a30ae24c60fc8880c7489990c2cd1f0ba1e8468f982e08e969b069c9c87',
                           'integrations/snapshot-context-light/v1.0/context-light.mjs':'d33e97d76be6123e93c82839dddd34207e07893a0d9075d65dd21d81b09c09e7',
                           'integrations/snapshot-context-light/v1.1/adaptive-context.mjs':'4d1ab311d654de5d684d6a30cc3828a9b7a1fa7590201c5137c2f77685eb2809',
-                          'integrations/snapshot-context-light/v1.1/schedule-core.mjs':'d3a85b36e978532c256c9da9dfb02cd5c4c892ca46add7e98fd1cca85e897258',
+                          'integrations/snapshot-context-light/v1.1/schedule-core.mjs':'77ea913a7b9f5547b532494d1ad8fb192364788066e726209ba3baf78a0e08a3',
                           'integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs':'5282b74c5efcbb7707f682da1390280a3ce872913870e9461f98731ebf60b224',
                       }
                       for path,digest in pins.items():
                           target=pathlib.Path(d,path)
                           if not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest()!=digest:
-                              pinned_file(path,path,'d0be4bafdfab20f2697298a288d0688e485dae0a',digest)
+                              pinned_file(path,path,soccer_stats_ref if path=='integrations/snapshot-context-light/v1.1/schedule-core.mjs' else 'd0be4bafdfab20f2697298a288d0688e485dae0a',digest)
                       env006={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8'}
                       check=subprocess.run(['node','--check','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs'],cwd=d,env=env006,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
                       need(check.returncode==0,'SCOPE006_SYNTAX')
@@ -445,11 +446,11 @@ jobs:
                   # Terminal-claim recovery gate 52481495665 PASS. Preserve bounded trial and compatible finalizer.
                   terminal_claim_enabled=evolution_verify
                   if terminal_claim_enabled:
-                      terminal_claim_ref='3f4d46a11386223d6bf8f4756e0f977cff091cba'
-                      pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',terminal_claim_ref,'3bf730dc64b58033479c31987b170aaa9880a3ef6cf4bd215f72a3738ec4ee06')
+                      terminal_claim_ref=soccer_stats_ref
+                      pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',terminal_claim_ref,'aec2456695f1e170f54726daf619b8f86886d23e8e2ec3fcfe976632119b8a11')
                       pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',terminal_claim_ref,'7cfaafcda9cf72055040eae1a470ff9539e4a7b35874353858fe141e43b4b10a')
-                      pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',terminal_claim_ref,'821054452b34be689dab910b79df3b46369362466c93fd03d94b49d1f0aa1a08')
-                      h24_test_count=159
+                      pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',terminal_claim_ref,'ca6091738da090d0b5bf65de4b943d2285d804ce4a373a034403b0bdc278b6e7')
+                      h24_test_count=164
                   elif stage=='capture':
                       # Permanent terminal recovery only; all unrelated trial features expire normally.
                       # Exact nontrial baseline + terminal backport, verified in run 52484144439.
@@ -785,7 +786,7 @@ jobs:
                           pinned_file('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs',trend_rebind_ref,'0c4dbf3ecf7543dca6eac60bef6880271a7d24ebb019e3ad67afd3d33dda2fdd')
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',trend_rebind_ref,'571e2389179c2ec04c7ad0d2bcd4c07a519c28f989ba6d147d9935a375b3fe52')
                       if history_row_repair_enabled:
-                          pinned_file('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs',history_row_ref,'d3a85b36e978532c256c9da9dfb02cd5c4c892ca46add7e98fd1cca85e897258')
+                          pinned_file('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs',soccer_stats_ref,'77ea913a7b9f5547b532494d1ad8fb192364788066e726209ba3baf78a0e08a3')
                       # Native material availability gate verified; existing bounded H24 trial only.
                       if readiness_repair_enabled:
                           material_review_ref='107144c7fdcea6c9200c24928000cc4f3b68afd4'
