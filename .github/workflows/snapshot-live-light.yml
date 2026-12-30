@@ -156,7 +156,13 @@ jobs:
                       if re.fullmatch(r'TRACKER006_ARCHIVE_LIFECYCLE_NATIVE_(?:[0-9]+_OK|FAILED_[A-Z0-9_,]{1,2048})',marker):print(marker,flush=True)
                       if result.returncode!=0 and not marker:
                           err=result.stderr.decode('utf-8',errors='replace')
-                          print('TRACKER006_ARCHIVE_LIFECYCLE_NATIVE_ERROR_'+('SYNTAX' if 'SyntaxError' in err else 'MODULE' if 'ERR_MODULE_NOT_FOUND' in err else 'RUNTIME'),flush=True)
+                          missing=re.search(r"does not provide an export named '([A-Za-z0-9_]{1,80})'",err)
+                          detail=re.search(r"SyntaxError: (?:Identifier '([A-Za-z0-9_]{1,80})' has already been declared|Export '([A-Za-z0-9_]{1,80})' is not defined in module)",err)
+                          location=re.search(r"(worker-v3\.1\.mjs|tests-tracker006-preflight-v3\.mjs):(\d{1,6})",err)
+                          if missing:print('TRACKER006_ARCHIVE_LIFECYCLE_MISSING_EXPORT_'+missing.group(1).upper(),flush=True)
+                          elif detail:print('TRACKER006_ARCHIVE_LIFECYCLE_BINDING_'+(detail.group(1) or detail.group(2)).upper(),flush=True)
+                          else:print('TRACKER006_ARCHIVE_LIFECYCLE_NATIVE_ERROR_'+('SYNTAX' if 'SyntaxError' in err else 'MODULE' if 'ERR_MODULE_NOT_FOUND' in err else 'RUNTIME'),flush=True)
+                          if location:print('TRACKER006_ARCHIVE_LIFECYCLE_LOCATION_'+('WORKER' if location.group(1)=='worker-v3.1.mjs' else 'TEST')+'_'+location.group(2),flush=True)
                       need(result.returncode==0 and marker=='TRACKER006_ARCHIVE_LIFECYCLE_NATIVE_12_OK','TRACKER006_ARCHIVE_LIFECYCLE_NATIVE_HOLD')
                       return 0
                   # Owner-requested 006 delta-only offline verification. Existing actor,
