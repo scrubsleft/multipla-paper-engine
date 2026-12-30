@@ -973,9 +973,9 @@ jobs:
                       print('WORKER_UNICODE_CANDIDATE_NATIVE_37_OK',flush=True)
                       # Tracker 006 offline gate only. No Cloudflare bindings, real credentials or provider requests.
                       for dst,source,ref,digest in [
-                          ('worker-v3.1.mjs','integrations/moviodds-fast/worker-v3.1.mjs','d2460d17c40ba3e8fc6c938da1b985b9cef9c9bb','43763cb81f23fd596ade77afcab831a0251180a4fed737576a6de96b84925f09'),
+                          ('worker-v3.1.mjs','integrations/moviodds-fast/worker-v3.1.mjs','c55c6ee0eae3624e3097637eb24db4a451717012','04628207a4c082117f4ff2ab046c0a59d3f1bf6a16bcfcbf58847a771a7e23e8'),
                           ('tests-v3.1.mjs','integrations/moviodds-fast/tests-v3.1.mjs','e2d6e4896360a39d19a2ca578cbeafa22c7395ee','6af59168389f32aa92cc11c2c460f3aba998f2187539ea06c1849cd0f85a6b73'),
-                          ('tests-tracker006-preflight-v3.mjs','integrations/moviodds-fast/tests-tracker006-preflight-v3.mjs','09d837ee150879fafc8b196606b4eaae4fb7729d','32f9c231302889a0f3955a38856f05b5052082918ddc68561ce2d1ad142fef28'),
+                          ('tests-tracker006-preflight-v3.mjs','integrations/moviodds-fast/tests-tracker006-preflight-v3.mjs','a69e0dfd82e4e5cb0b5770cc0d793a514119dbe2','fac6c2aedd96e833ed9574bbcee9e7af8293ef9070f06e03fa13df315c86e661'),
                           ('archive-v1.json','data/live/moviodds_fast/tracker_archive/2026-12-29/206697801-tracker006-cae1a6d3-de48-4e62-8c31-dba40bc8c76e.json','c60457af0fbc0f808f64694511f17322e8d811e1','0b83dafe85da1ab9a2fdbedce7df7a78e44a89fbd6b16ebaef96e821b0be5777'),
                           ('archive-v2.json','data/live/moviodds_fast/tracker_archive/2026-12-30/206716228-tracker006-9c6d0ead-c118-443a-a194-8ae1ef658e82.json','a3a5ebf466429e026fd7e7922066419311b5fd9c','715e0dc6a7e153a2e887ebab23410e20bd70a39e30eda4839252da082d7a8102'),
                       ]:
@@ -992,7 +992,7 @@ jobs:
                       if re.fullmatch(r'TRACKER006_NATIVE_FAILED_[A-Z0-9_,]{1,2048}',trresult):print(trresult,flush=True)
                       need(legacy_ok,'TRACKER006_LEGACY_NATIVE_REGRESSION_HOLD')
                       print('TRACKER006_WHOLE_WORKER_LEGACY_37_OK',flush=True)
-                      need(trnew.returncode==0 and trresult=='TRACKER006_NATIVE_65_OK','TRACKER006_PREFLIGHT_NATIVE_REGRESSION_HOLD')
+                      need(trnew.returncode==0 and trresult=='TRACKER006_NATIVE_66_OK','TRACKER006_PREFLIGHT_NATIVE_REGRESSION_HOLD')
                       print(trresult,flush=True)
                       # P4 delta: use the same certified temporary dependency tree.
                       # Replace only local copies after the active-pin gates; never capture on this path.
