@@ -141,6 +141,33 @@ jobs:
                       raw=base64.b64decode(f['content']);need(hashlib.sha256(raw).hexdigest()==expected,'PRIVATE_SOURCE_HASH_'+re.sub(r'[^A-Z0-9]+','_',filename.upper())[-70:]+'_'+commit[:8].upper()+'_'+hashlib.sha256(raw).hexdigest().upper()+'_'+hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest().upper())
                       need(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==f['sha'],'PRIVATE_SOURCE_BLOB')
                       out=pathlib.Path(d,filename);out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(raw)
+                  # 006 residual results: this exact verify-only push loads the full native modules.
+                  # No capture, finalize, provider credential in test env, or new schedule.
+                  if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip()=='test(006): native result integration delta only':
+                      for dst,source,ref,digest in [
+                          ('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','771f83153af03c7c9b1e91e285a972a067cab79f','b13eab6ba096b58a9295453d2476d85bb40fcf8d190adff905d170b3b37a00d1'),
+                          ('integrations/snapshot-context-light/v1.1/adaptive-context.mjs','integrations/snapshot-context-light/v1.1/adaptive-context.mjs','771f83153af03c7c9b1e91e285a972a067cab79f','4131d9e197bad7e193177313d7e1bede26ac62f7d826ff811ced5558c0306105'),
+                          ('integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-core.mjs','771f83153af03c7c9b1e91e285a972a067cab79f','2243010b0dc7fdf1a2c05b21c2d4c53c4baac2f7c2404b02fcbe4bf5c1403c44'),
+                          ('integrations/snapshot-context-light/v1.0/context-light.mjs','integrations/snapshot-context-light/v1.0/context-light.mjs','771f83153af03c7c9b1e91e285a972a067cab79f','d33e97d76be6123e93c82839dddd34207e07893a0d9075d65dd21d81b09c09e7'),
+                          ('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs','771f83153af03c7c9b1e91e285a972a067cab79f','066ea1d032557f65595e5f4fdc731fbfec74883269f4075baa9ca8cbf925573c'),
+                          ('integrations/live-fast-check/checks.mjs','integrations/live-fast-check/checks.mjs','771f83153af03c7c9b1e91e285a972a067cab79f','d2e25c49771279c0aad1d672e8a17de6c528a8aa756b899780aa14776cd564e0'),
+                          ('integrations/live-audit-010/controls.mjs','integrations/live-audit-010/controls.mjs','771f83153af03c7c9b1e91e285a972a067cab79f','8f8473b338b00f37ce0aa9c3a23b74b2e4449ba7bb0318e042e8a267d87d8db0'),
+                          ('integrations/live-rapid-priority/v1.0/priority-rapid.mjs','integrations/live-rapid-priority/v1.0/priority-rapid.mjs','771f83153af03c7c9b1e91e285a972a067cab79f','f05c2451dbeabf66d4dfe0f1fbf675a2096654ae8963cd93c829b8516c8c15da'),
+                          ('integrations/live-evolutivo/evolution.mjs','integrations/live-evolutivo/evolution.mjs','771f83153af03c7c9b1e91e285a972a067cab79f','b9257009a5338a73c539061c020e3c9f014cce5192f7eb3de82f390d91b12973'),
+                          ('integrations/live-analysis-quality/v1.0/analysis-quality.mjs','integrations/live-analysis-quality/v1.0/analysis-quality.mjs','771f83153af03c7c9b1e91e285a972a067cab79f','e71f72080cf251d3dfeca22be72226f3c7fc9b48d63e4fc4c18822bad7d693e4'),
+                          ('integrations/live-decision-lock/v1.0/decision-lock.mjs','integrations/live-decision-lock/v1.0/decision-lock.mjs','771f83153af03c7c9b1e91e285a972a067cab79f','37529ad67d91d8e6df649f9fbcdc7db3df9dc5dc17887bdf47d638e887126f44'),
+                          ('integrations/live-time-safe/v1.0/time-safe.mjs','integrations/live-time-safe/v1.0/time-safe.mjs','771f83153af03c7c9b1e91e285a972a067cab79f','f78ee10b267ff5c910b9421824cf8709a4c196b765c16d30c23090162eea05c3'),
+                          ('integrations/moviodds-fast/worker-v3.1.mjs','integrations/moviodds-fast/worker-v3.1.mjs','771f83153af03c7c9b1e91e285a972a067cab79f','899015a2af6b271ccd48b58aa04519f9afd0cbc87abafafa22ba895757579285'),
+                          ('manifest006.json','data/live/paper_audits/2026-12-30_prospective_006_previous_cycle_inventory.json','5ab12c4219a3b3e56dc5e36ed9b33352d954edaf','82a9afb72c42339fe65642abb3e0041eb7941b30586ba60638da1779c5c6bfa3'),
+                          ('receipt006.json','data/live/moviodds_fast/results/v3-time-safe-20261227t124945698z-basketball-2.json','8e3442268fb47d8477505584abd1587a91dd8017','38dac1e9ecbcdb9eb0879cd4dd44e64b8330ef61cd85c618d1d4d80ec5ad2e14'),
+                      ]:
+                          pinned_file(dst,source,ref,digest)
+                      offline_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','GIT_CONFIG_NOSYSTEM':'1','GIT_CONFIG_GLOBAL':'/dev/null','GIT_TERMINAL_PROMPT':'0'}
+                      result=subprocess.run(['node','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','--selftest-results006','manifest006.json','receipt006.json'],cwd=d,env=offline_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=60)
+                      marker=result.stdout.decode('ascii',errors='strict').strip()
+                      if re.fullmatch(r'SNAPSHOT_RESULTS006_[A-Z0-9_]{1,120}',marker):print(marker,flush=True)
+                      need(result.returncode==0 and marker=='SNAPSHOT_RESULTS006_NATIVE_9_OK','RESULTS006_NATIVE_GATE_HOLD')
+                      return 0
                   # Owner-requested 006 delta-only offline verification. Existing actor,
                   # private-repository and hash gates above remain mandatory.
                   if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip() in ('test(006): native signed profile V3 delta only','test(006): native scoped compaction V2 delta only'):
