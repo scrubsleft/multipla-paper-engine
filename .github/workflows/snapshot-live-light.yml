@@ -1,5 +1,5 @@
 # Owner-authorized recurring PAPER_ONLY H24 collection.
-# 2026-12-29 rollover recovery: prior UTC days sealed and verified; capture current slot.
+# 2026-12-30 bounded rollover recovery: capture current slot; prior day must be independently sealed and verified.
 # All data stays private; exact pinned sources and native gates precede provider use.
 # Dynamic catalog policy starts on the 27 December 2026 UTC day; earlier manifests remain valid.
 # Owner-authorized parallel comparison is date-limited to 26 December UTC; no production data replacement.
@@ -20,13 +20,8 @@ name: SNAPSHOT LIVE LIGHT - H24
         type: choice
         options: [verify, capture, finalize]
   schedule:
-    # Same six UTC slots, explicit event identity for delay diagnostics.
-    - cron: '3 * * * *'
-    - cron: '13 * * * *'
-    - cron: '23 * * * *'
-    - cron: '33 * * * *'
-    - cron: '43 * * * *'
-    - cron: '53 * * * *'
+    # Re-arm existing schedule after UTC-day delivery interruption. Identical six slots; no added frequency.
+    - cron: '3,13,23,33,43,53 * * * *'
     - cron: '15 0 * * *'
 permissions: {}
 concurrency:
@@ -82,25 +77,25 @@ jobs:
               explicit_capture_schedules={f'{minute} * * * *':minute for minute in capture_minutes}
               # Accept only equivalent legacy expressions during scheduler propagation.
               capture_schedules=('3,13,23,33,43,53 * * * *','3-53/10 * * * *',*explicit_capture_schedules)
-              # Owner requested the 29 Dec rollover recovery. Exact, dated
+              # Owner requested the 30 Dec rollover recovery. Exact, dated
               # recovery messages only; every other push remains verify-only.
               # The existing job actor/repository/attempt guards, slot claims,
               # daily caps and closed-day retention guards remain mandatory.
               recovery_stage=None
-              if event=='push' and dt.datetime.now(dt.timezone.utc).date()==dt.date(2026,12,29):
+              if event=='push' and dt.datetime.now(dt.timezone.utc).date()==dt.date(2026,12,30):
                   payload=json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes())
                   message=(payload.get('head_commit') or {}).get('message','').strip()
-                  if message=='PAPER_ONLY rollover recovery 2026-12-29 finalize':recovery_stage='finalize'
-                  elif message=='PAPER_ONLY rollover recovery 2026-12-29 capture':recovery_stage='capture'
-                  elif message=='PAPER_ONLY H24 terminal claim recovery 2026-12-29 capture':recovery_stage='capture'
-              # Bounded prospective PAPER_ONLY continuation after two verified real slots.
+                  if message=='PAPER_ONLY rollover recovery 2026-12-30 finalize':recovery_stage='finalize'
+                  elif message=='PAPER_ONLY rollover recovery 2026-12-30 capture':recovery_stage='capture'
+                  elif message=='PAPER_ONLY H24 terminal claim recovery 2026-12-30 capture':recovery_stage='capture'
+              # Owner-authorized bounded PAPER_ONLY recovery for 30 Dec UTC; no permanent trial promotion.
               # Existing cron, slot claims and reservations only; never auto-promote.
               def evolution_trial_slot():
                   at=dt.datetime.now(dt.timezone.utc)
                   anchor=at-dt.timedelta(minutes=3)
                   if anchor.date()!=at.date():return None
                   slot_start=anchor.replace(minute=anchor.minute//10*10+3,second=0,microsecond=0)
-                  if not (dt.datetime(2026,12,28,16,43,tzinfo=dt.timezone.utc)<=slot_start<dt.datetime(2026,12,30,0,0,tzinfo=dt.timezone.utc)):return None
+                  if not (dt.datetime(2026,12,28,16,43,tzinfo=dt.timezone.utc)<=slot_start<dt.datetime(2026,12,31,0,0,tzinfo=dt.timezone.utc)):return None
                   if event=='schedule' and e.get('EVENT_SCHEDULE') in capture_schedules:return slot_start.strftime('%H%M')
                   if event=='push' and recovery_stage=='capture':return slot_start.strftime('%H%M')
                   if event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY' and e.get('MANUAL_STAGE')=='capture':return slot_start.strftime('%H%M')
@@ -990,7 +985,7 @@ jobs:
                   day=dt.datetime.now(dt.timezone.utc).date().isoformat()
                   need(day>='2026-12-26','H24_DATE_SCOPE')
                   if recovery_stage is not None:
-                      need(day=='2026-12-29','ROLLOVER_RECOVERY_DAY_CHANGED')
+                      need(day=='2026-12-30','ROLLOVER_RECOVERY_DAY_CHANGED')
                       print('SNAPSHOT_OWNER_ROLLOVER_RECOVERY_'+recovery_stage.upper(),flush=True)
                   if scheduled_minute is not None:
                       # Compare with the real slot just before calling the existing
