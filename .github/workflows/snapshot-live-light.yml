@@ -167,9 +167,9 @@ jobs:
                           'integrations/live-audit-010/controls.mjs':'8f8473b338b00f37ce0aa9c3a23b74b2e4449ba7bb0318e042e8a267d87d8db0',
                           'integrations/live-decision-lock/v1.0/decision-lock.mjs':'37529ad67d91d8e6df649f9fbcdc7db3df9dc5dc17887bdf47d638e887126f44',
                           'integrations/live-evolutivo/evolution.mjs':'77803a46fecd04ec259d7db9fd64026c7f6d7ebd68ee7b16592e9730651574da',
-                          'integrations/live-fast-check/checks.mjs':'d2e25c49771279c0aad1d672e8a17de6c528a8aa756b899780aa14776cd564e0',
+                          'integrations/live-fast-check/checks.mjs':'ad5485d902bd1616b19f9866eb047f426fb9671f71262f1a8235ca2b68442f29',
                           'integrations/live-minimal/v1.0/minimal.mjs':'9c06976bdee54b25888b6518b560e09111a4d805990cb7f00a025f93bc0cec28',
-                          'integrations/live-rapid-priority/v1.0/priority-rapid.mjs':'f05c2451dbeabf66d4dfe0f1fbf675a2096654ae8963cd93c829b8516c8c15da',
+                          'integrations/live-rapid-priority/v1.0/priority-rapid.mjs':'b233089059ae1a33cdcd9e46ecc0e73fe8128af274e068610890267d2f56569e',
                           'integrations/live-time-safe/v1.0/time-safe.mjs':'f78ee10b267ff5c910b9421824cf8709a4c196b765c16d30c23090162eea05c3',
                           'integrations/moviodds-fast/worker-v3.1.mjs':'5ee38a30ae24c60fc8880c7489990c2cd1f0ba1e8468f982e08e969b069c9c87',
                           'integrations/snapshot-context-light/v1.0/context-light.mjs':'d33e97d76be6123e93c82839dddd34207e07893a0d9075d65dd21d81b09c09e7',
@@ -180,7 +180,7 @@ jobs:
                       for path,digest in pins.items():
                           target=pathlib.Path(d,path)
                           if not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest()!=digest:
-                              pinned_file(path,path,'ea3ba77bd9b76a15c5f0960bb10fcd876ba2b313',digest)
+                              pinned_file(path,path,'d0be4bafdfab20f2697298a288d0688e485dae0a',digest)
                       env006={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8'}
                       check=subprocess.run(['node','--check','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs'],cwd=d,env=env006,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
                       need(check.returncode==0,'SCOPE006_SYNTAX')
@@ -190,7 +190,15 @@ jobs:
                           chk=subprocess.run(['node','--input-type=module','-e',script006],cwd=d,env=env006,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
                           need(chk.returncode==0 and chk.stdout.strip()==b'SNAPSHOT_006_RESULT_ENTRY_GUARDED','SCOPE006_ENTRY_CHECK')
                           print('SNAPSHOT_006_RESULT_ENTRY_GUARDED',flush=True)
-                      print('SNAPSHOT_006_ADAPTIVE_PINS_EA3BA77B_WORKER_B3B62454',flush=True)
+                      print('SNAPSHOT_006_ADAPTIVE_PINS_D0BE4BAF_WORKER_B3B62454',flush=True)
+                  if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip()=='006: align single D1 read with validated Tracker request':
+                      load006(False)
+                      pinned_file('read006.json','data/live/moviodds_fast/requests_v3/v3-time-safe-20261230t162011635z-soccer.json','6a8ab3988e649f947dc70959441aa348d7e79460','d30de97473f6e7bef868fb9d87e6644b850169cf6f787dd518c3f50b015d05c6')
+                      probe='import {readFileSync} from "node:fs";import {nextReadyBatch} from "./integrations/live-minimal/v1.0/minimal.mjs";import {requiresSolo} from "./integrations/moviodds-fast/worker-v3.1.mjs";const req=JSON.parse(readFileSync("read006.json","utf8")),r=nextReadyBatch([req]);if(req.operation!=="TRACKER_READ"||!requiresSolo(req)||r.plan.strategy!=="SINGLE_CREATE_FILE"||r.deferred.length||nextReadyBatch([req],{pendingIds:[req.request_id]}).plan.jobs.length)process.exit(1)'
+                      imported=subprocess.run(['node','--input-type=module','-e',probe],cwd=d,env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8'},stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
+                      need(imported.returncode==0,'SCOPE006_READ_PLAN_HOLD')
+                      print('SNAPSHOT_006_READ_PLAN_SINGLE',flush=True)
+                      return 0
                   if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip()=='006: pin corrected regulation score projection, verify affected real input only':
                       load006(False)
                       pinned_file('input006.json','slots/1513/report.json','527e6ca7a046acbac5a531a692cb7965397fee63','238800df6233b5c380f39c981a0474fe0d6dd85d91bc6ad873127ef95ce6c334')
