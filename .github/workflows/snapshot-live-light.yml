@@ -1,5 +1,5 @@
 # Owner-authorized recurring PAPER_ONLY H24 collection.
-# 2026-12-30 bounded rollover recovery: capture current slot; prior day must be independently sealed and verified.
+# 2026-12-30 bounded rollover recovery: current-day slot 0033 read back; reconcile prior closed day using existing finalizer.
 # All data stays private; exact pinned sources and native gates precede provider use.
 # Dynamic catalog policy starts on the 27 December 2026 UTC day; earlier manifests remain valid.
 # Owner-authorized parallel comparison is date-limited to 26 December UTC; no production data replacement.
