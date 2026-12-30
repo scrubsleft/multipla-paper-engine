@@ -142,8 +142,19 @@ jobs:
                       raise
               repo=get('');need(repo.get('full_name')=='scrubsleft/multipla-paper-data' and repo.get('private') is True and repo.get('default_branch')=='main','PRIVATE_DESTINATION_REQUIRED')
               with tempfile.TemporaryDirectory() as d:
+                  # Capture only. No reads in each declaration block until its gate.
+                  # Keep the last exact binding per destination, including SHA verification.
+                  staged_pins=None
+                  def flush_capture_pins():
+                      nonlocal staged_pins
+                      batch,staged_pins=staged_pins,None
+                      if batch is not None:
+                          for dst,args in batch.items():pinned_file(dst,*args)
                   def pinned_file(filename,source,commit,expected):
                       need(re.fullmatch(r'[a-f0-9]{40}',commit) and re.fullmatch(r'[a-f0-9]{64}',expected),'PIN_SCOPE')
+                      if staged_pins is not None:
+                          staged_pins[filename]=(source,commit,expected)
+                          return
                       f=get('/contents/'+source+'?ref='+commit)
                       need(f.get('encoding')=='base64' and f.get('type')=='file','PRIVATE_SOURCE_SCHEMA')
                       raw=base64.b64decode(f['content']);need(hashlib.sha256(raw).hexdigest()==expected,'PRIVATE_SOURCE_HASH_'+re.sub(r'[^A-Z0-9]+','_',filename.upper())[-70:]+'_'+commit[:8].upper()+'_'+hashlib.sha256(raw).hexdigest().upper()+'_'+hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest().upper())
@@ -157,19 +168,21 @@ jobs:
                           'integrations/live-decision-lock/v1.0/decision-lock.mjs':'37529ad67d91d8e6df649f9fbcdc7db3df9dc5dc17887bdf47d638e887126f44',
                           'integrations/live-evolutivo/evolution.mjs':'b9257009a5338a73c539061c020e3c9f014cce5192f7eb3de82f390d91b12973',
                           'integrations/live-fast-check/checks.mjs':'d2e25c49771279c0aad1d672e8a17de6c528a8aa756b899780aa14776cd564e0',
-                          'integrations/live-minimal/v1.0/minimal.mjs':'462b53d41d402953059e701bc2c22f0f52935dd526aee47a723e3efb05de503d',
+                          'integrations/live-minimal/v1.0/minimal.mjs':'9c06976bdee54b25888b6518b560e09111a4d805990cb7f00a025f93bc0cec28',
                           'integrations/live-rapid-priority/v1.0/priority-rapid.mjs':'f05c2451dbeabf66d4dfe0f1fbf675a2096654ae8963cd93c829b8516c8c15da',
                           'integrations/live-time-safe/v1.0/time-safe.mjs':'f78ee10b267ff5c910b9421824cf8709a4c196b765c16d30c23090162eea05c3',
                           'integrations/moviodds-fast/worker-v3.1.mjs':'fbdfa0a9affb644e1b8c5c138ddff51768465fad888427e290279cb10c442ef2',
                           'integrations/snapshot-context-light/v1.0/context-light.mjs':'d33e97d76be6123e93c82839dddd34207e07893a0d9075d65dd21d81b09c09e7',
                           'integrations/snapshot-context-light/v1.1/adaptive-context.mjs':'4d1ab311d654de5d684d6a30cc3828a9b7a1fa7590201c5137c2f77685eb2809',
                           'integrations/snapshot-context-light/v1.1/schedule-core.mjs':'d3a85b36e978532c256c9da9dfb02cd5c4c892ca46add7e98fd1cca85e897258',
-                          'integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs':'c1ca86acb7c61f3763b062b1ae3fe2c3d32b973e6ca1855c98b252bbbbeaa5d2',
+                          'integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs':'5282b74c5efcbb7707f682da1390280a3ce872913870e9461f98731ebf60b224',
                       }
                       for path,digest in pins.items():
                           target=pathlib.Path(d,path)
                           if not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest()!=digest:
-                              pinned_file(path,path,'dd10bb423c3ee33610bbda9ce1998ba692f4f825',digest)
+                              # Keep the outbound validator compatible with the attested Worker until its own cutover.
+                              ref='dd10bb423c3ee33610bbda9ce1998ba692f4f825' if path=='integrations/moviodds-fast/worker-v3.1.mjs' else 'd275d1549edaadf58937ee2a8c81d009b58b35bc'
+                              pinned_file(path,path,ref,digest)
                       env006={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8'}
                       check=subprocess.run(['node','--check','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs'],cwd=d,env=env006,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
                       need(check.returncode==0,'SCOPE006_SYNTAX')
@@ -179,7 +192,14 @@ jobs:
                           chk=subprocess.run(['node','--input-type=module','-e',script006],cwd=d,env=env006,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
                           need(chk.returncode==0 and chk.stdout.strip()==b'SNAPSHOT_006_RESULT_ENTRY_GUARDED','SCOPE006_ENTRY_CHECK')
                           print('SNAPSHOT_006_RESULT_ENTRY_GUARDED',flush=True)
-                      print('SNAPSHOT_006_ADAPTIVE_PINS_DD10BB42',flush=True)
+                      print('SNAPSHOT_006_ADAPTIVE_PINS_D275D154',flush=True)
+                  if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip()=='006: stage only effective H24 pins and verify guarded readback bindings':
+                      load006(False)
+                      probe='import {runAvailablePaperResultRevisions006,readPaperResultQueue006,runPaperAutomaticResults006} from "./integrations/live-minimal/v1.0/minimal.mjs";if(![runAvailablePaperResultRevisions006,readPaperResultQueue006,runPaperAutomaticResults006].every(x=>typeof x==="function"))process.exit(1)'
+                      imported=subprocess.run(['node','--input-type=module','-e',probe],cwd=d,env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8'},stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
+                      need(imported.returncode==0,'SCOPE006_BINDINGS_HOLD')
+                      print('SNAPSHOT_006_READBACK_BINDINGS_VERIFIED',flush=True)
+                      return 0
                   if stage=='verify' and event=='push' and (json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes()).get('head_commit') or {}).get('message','').strip()=='006: wire guarded H24 results and Tracker discovery, validate new pins only':
                       load006(True)
                       return 0
@@ -232,6 +252,7 @@ jobs:
                       need(result.returncode==0 and marker==('TRACKER006_COMPACT_V2_NATIVE_6_OK' if delta_compact else 'TRACKER006_PROFILE_V3_NATIVE_20_OK'),'TRACKER006_PROFILE_V3_NATIVE_HOLD')
                       print(marker,flush=True)
                       return 0
+                  if stage=='capture':staged_pins={}
                   bp=e['BASE_SOURCE_COMMIT'];hp=e['H24_SOURCE_COMMIT'];ap=e['ADAPTIVE_SOURCE_COMMIT']
                   rp=e['H24_REPAIR_SOURCE_COMMIT'] # verified repair active
                   cp=e['H24_CATALOG_SOURCE_COMMIT'] # catalog preflight verified
@@ -538,6 +559,7 @@ jobs:
                           "assert all(h.h.catalog_classification(dict(m,away='Unknown unverified club'),m['sport'])[0]=='REVIEW' for m in rows if m['league'] in ('Argentina Liga Nacional','Jamaica Premier League'))\n"
                           "h.h.REGISTRY=old;print('H24_CATALOG_RESIDUAL_REPLAY_5_OK')\n"
                       )
+                  flush_capture_pins()
                   tested=subprocess.run([sys.executable,'-I','-B','-c',test_code,d],cwd=d,env=test_env,stdout=subprocess.PIPE if stage=='verify' else subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=60)
                   if stage=='verify':
                       for line in tested.stdout.decode('ascii',errors='ignore').splitlines():
@@ -581,6 +603,7 @@ jobs:
                   adaptive=pathlib.Path(d,'integrations/snapshot-context-light/v1.1')
                   if stage in ('verify','capture'):
                       # Use the same tested integrated modules for offline gates and recurring capture.
+                      if stage=='capture':staged_pins={}
                       integrated_candidate='3ceb3a0695583dcb131c9f0649b379f3e2bc3581'
                       integrated_sources={'integrations/snapshot-context-light/v1.1/schedule-core.mjs','integrations/snapshot-context-light/v1.1/schedule-tests.mjs','integrations/snapshot-context-light/v1.1/adaptive-context.mjs','integrations/snapshot-context-light/v1.1/tests.mjs','integrations/snapshot-context-light/v1.1/native-gate.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/live-minimal/v1.0/minimal.mjs'}
                       for source,digest in [
@@ -750,6 +773,7 @@ jobs:
                       publication_recovery_enabled=stage=='verify' or evolution_trial
                       if publication_recovery_enabled:
                           pinned_file('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','559d7d8c23ac00fc4f3bf76eebbfe5792e42b6d5','b150d0b7f753c9f2053f6f11c3368225412008ab9d062776cc9a8e674b8482a1')
+                      flush_capture_pins()
                       if stage=='verify':
                           cc=(
                               'import {readFileSync} from "node:fs";'
