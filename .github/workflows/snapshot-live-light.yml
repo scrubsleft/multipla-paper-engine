@@ -88,14 +88,14 @@ jobs:
                   if message=='PAPER_ONLY rollover recovery 2026-12-30 finalize':recovery_stage='finalize'
                   elif message=='PAPER_ONLY rollover recovery 2026-12-30 capture':recovery_stage='capture'
                   elif message=='PAPER_ONLY H24 terminal claim recovery 2026-12-30 capture':recovery_stage='capture'
-              # Owner-authorized bounded PAPER_ONLY recovery for 30 Dec UTC; no permanent trial promotion.
+              # Owner-requested bounded 24h PAPER_ONLY continuity bridge through 31 Dec UTC; no permanent trial promotion.
               # Existing cron, slot claims and reservations only; never auto-promote.
               def evolution_trial_slot():
                   at=dt.datetime.now(dt.timezone.utc)
                   anchor=at-dt.timedelta(minutes=3)
                   if anchor.date()!=at.date():return None
                   slot_start=anchor.replace(minute=anchor.minute//10*10+3,second=0,microsecond=0)
-                  if not (dt.datetime(2026,12,28,16,43,tzinfo=dt.timezone.utc)<=slot_start<dt.datetime(2026,12,31,0,0,tzinfo=dt.timezone.utc)):return None
+                  if not (dt.datetime(2026,12,28,16,43,tzinfo=dt.timezone.utc)<=slot_start<dt.datetime(2027,1,1,0,0,tzinfo=dt.timezone.utc)):return None
                   if event=='schedule' and e.get('EVENT_SCHEDULE') in capture_schedules:return slot_start.strftime('%H%M')
                   if event=='push' and recovery_stage=='capture':return slot_start.strftime('%H%M')
                   if event=='workflow_dispatch' and e.get('MANUAL_CONFIRM')=='PAPER_ONLY' and e.get('MANUAL_STAGE')=='capture':return slot_start.strftime('%H%M')
