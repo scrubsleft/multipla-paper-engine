@@ -973,7 +973,7 @@ jobs:
                       print('WORKER_UNICODE_CANDIDATE_NATIVE_37_OK',flush=True)
                       # Tracker 006 offline gate only. No Cloudflare bindings, real credentials or provider requests.
                       for dst,source,ref,digest in [
-                          ('worker-v3.1.mjs','integrations/moviodds-fast/worker-v3.1.mjs','823590c2b2e2149ae6949a146ac7cb22e8521aa4','319f23581529e80b88a4e477f7f27ec93009b2895ce3d85590c6313c907964b6'),
+                          ('worker-v3.1.mjs','integrations/moviodds-fast/worker-v3.1.mjs','2feac8788654b03e8ec95575cb03b359958658ef','e539ccc0ab5e2c80caef8ab62c624f954858616dd5b9ce7bf86d74b8693742df'),
                           ('tests-v3.1.mjs','integrations/moviodds-fast/tests-v3.1.mjs','e2d6e4896360a39d19a2ca578cbeafa22c7395ee','6af59168389f32aa92cc11c2c460f3aba998f2187539ea06c1849cd0f85a6b73'),
                           ('tests-tracker006-preflight-v3.mjs','integrations/moviodds-fast/tests-tracker006-preflight-v3.mjs','9f13523dcf817e79e462240694ccbb8974466d68','bcc1f584de26e1050cc691a9f0454d3a893289bdc9c28424546709dbe55f1464'),
                           ('archive-v1.json','data/live/moviodds_fast/tracker_archive/2026-12-29/206697801-tracker006-cae1a6d3-de48-4e62-8c31-dba40bc8c76e.json','c60457af0fbc0f808f64694511f17322e8d811e1','0b83dafe85da1ab9a2fdbedce7df7a78e44a89fbd6b16ebaef96e821b0be5777'),
@@ -997,8 +997,12 @@ jobs:
                       # P4 delta: use the same certified temporary dependency tree.
                       # Replace only local copies after the active-pin gates; never capture on this path.
                       for dst,source,ref,digest in [
-                          ('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs','9f99bb3bab5080153cd58314518e58656c7ff2ba','ac67e059bb8865e84051290abf257abd97980566ebfcdc026033b980dee3dcaf'),
+                          ('integrations/live-minimal/v1.0/minimal.mjs','integrations/live-minimal/v1.0/minimal.mjs','f7da9f51ce51d71e2b70b54e47a6d86e0071025b','85a5378b780f9ad5b621c95c4fa1d2b662b68adb0fa9371e90a716ef5f8462e5'),
                           ('integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','90c0ee0d60a9f4ce0b3c42b67b10d9d7c772f211','40b10df8ae321f2255d6cc01125c7a62918ed8d9011a92590f44ed19adc1b6b7'),
+                          ('integrations/live-minimal/v1.0/tests.mjs','integrations/live-minimal/v1.0/tests.mjs','3a2651898a1cb869236d2028e0fe92d15517d7eb','6f0be5e786608aa2103a5eb7446be31296b181420fcc9f8882d47f390e589475'),
+                          ('integrations/live-fast-check/checks.mjs','integrations/live-fast-check/checks.mjs','fe24e7b1e5a1dd6d3cd3b5a5baa03205aad714f8','772a63ad0cd9aa4b03ace285a7d84b7790e065115098d484fad8835d4ee26717'),
+                          ('integrations/live-audit-010/controls.mjs','integrations/live-audit-010/controls.mjs','8c6b11b6b5f2c3c046e762ad06c57275249c5408','8f8473b338b00f37ce0aa9c3a23b74b2e4449ba7bb0318e042e8a267d87d8db0'),
+                          ('integrations/live-decision-lock/v1.0/decision-lock.mjs','integrations/live-decision-lock/v1.0/decision-lock.mjs','0a5e26a789180497bb59cf811c3794758f12fe90','37529ad67d91d8e6df649f9fbcdc7db3df9dc5dc17887bdf47d638e887126f44'),
                       ]:
                           pinned_file(dst,source,ref,digest)
                       pathlib.Path(d,'integrations/moviodds-fast/worker-v3.1.mjs').write_bytes((troot/'worker-v3.1.mjs').read_bytes())
@@ -1008,6 +1012,13 @@ jobs:
                           print('TRACKER006_P4_REPLAY_FAILED',flush=True)
                       need(p4.returncode==0 and p4.stdout.strip()==b'TRACKER006_P4_DISCOVERY_AND_3_FOREGROUND_REPLAY_OK','TRACKER006_P4_REPLAY_HOLD')
                       print('TRACKER006_P4_DISCOVERY_AND_3_FOREGROUND_REPLAY_OK',flush=True)
+                      # Unified 006 candidate regression, verify-only; no provider calls, writes or activation.
+                      integrated006='import {test006IntegratedDelta} from "./integrations/live-minimal/v1.0/tests.mjs";const r=test006IntegratedDelta();if(r.total!==14||r.passed!==14||r.failed!==0||r.synthetic_only!==true||r.not_a_release!==true){console.log("TRACKER006_INTEGRATED_FAILED_"+r.passed+"_OF_"+r.total);process.exit(1)}console.log("TRACKER006_INTEGRATED_DELTA_14_OK");'
+                      it006=subprocess.run(['node','--input-type=module','-e',integrated006],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=45)
+                      it006out=it006.stdout.decode('ascii',errors='strict').strip()
+                      if re.fullmatch(r'TRACKER006_INTEGRATED_FAILED_[0-9]+_OF_[0-9]+',it006out):print(it006out,flush=True)
+                      need(it006.returncode==0 and it006out=='TRACKER006_INTEGRATED_DELTA_14_OK','TRACKER006_INTEGRATED_DELTA_HOLD')
+                      print(it006out,flush=True)
                       print('SNAPSHOT_H24_OFFLINE_GATES_VERIFIED',flush=True)
                       print('SNAPSHOT_H24_INCREMENTAL_QUOTE_ARCHIVE_NATIVE_VERIFIED',flush=True)
                       return 0
