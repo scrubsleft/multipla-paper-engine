@@ -1,0 +1,33 @@
+name: "006 Bubblewrap preflight — disabled review only"
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type PAPER_ONLY_PREFLIGHT"
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: 006-bwrap-preflight
+  cancel-in-progress: false
+jobs:
+  preflight:
+    if: >-
+      false &&
+      github.repository == 'scrubsleft/multipla-paper-engine' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.run_attempt == 1 &&
+      inputs.confirm == 'PAPER_ONLY_PREFLIGHT'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Checkout public preflight only
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify Bubblewrap sandbox without secrets
+        shell: bash
+        run: bash .github/plan006/bwrap-preflight.sh
