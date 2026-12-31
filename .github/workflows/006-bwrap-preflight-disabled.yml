@@ -22,7 +22,6 @@ concurrency:
 jobs:
   preflight:
     if: >-
-      false &&
       github.repository == 'scrubsleft/multipla-paper-engine' &&
       github.event.repository.private == false &&
       github.ref == 'refs/heads/main' &&
