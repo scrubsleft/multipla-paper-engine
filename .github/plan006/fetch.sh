@@ -43,7 +43,7 @@ for path,expected in manifest["files"].items():
     url=f"https://api.github.com/repos/{manifest['repository']}/contents/{urllib.parse.quote(path,safe='/')}?ref={commit}"
     payload=json.loads(request(url))
     assert payload.get('type')=='file' and payload.get('sha')==expected and payload.get('encoding')=='base64', 'SOURCE_METADATA_MISMATCH'
-    data=base64.b64decode(payload['content'],validate=True)
+    data=base64.b64decode(''.join(payload['content'].split()),validate=True)
     actual=hashlib.sha1(b'blob '+str(len(data)).encode()+b'\0'+data).hexdigest()
     assert actual==expected, "BLOB_MISMATCH"
     assert len(data)<250000, "SOURCE_SIZE_LIMIT"
