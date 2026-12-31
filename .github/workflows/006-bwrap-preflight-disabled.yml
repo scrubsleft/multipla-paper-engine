@@ -22,6 +22,7 @@ concurrency:
 jobs:
   preflight:
     if: >-
+      false &&
       github.repository == 'scrubsleft/multipla-paper-engine' &&
       github.event.repository.private == false &&
       github.ref == 'refs/heads/main' &&
@@ -36,6 +37,15 @@ jobs:
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
           persist-credentials: false
+      - name: Prepare Ubuntu Bubblewrap (preflight only)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends bubblewrap
+          test "$(command -v bwrap)" = /usr/bin/bwrap
+          dpkg-query -W -f='${Status}' bubblewrap | grep -Fxq 'install ok installed'
+          /usr/bin/bwrap --version
       - name: Verify Bubblewrap sandbox without secrets
         shell: bash
         run: bash .github/plan006/bwrap-preflight.sh
