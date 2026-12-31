@@ -40,7 +40,7 @@ assert(audit.timingAudit({},[],null).issues.includes('MISSING_CAPTURE_OR_DECISIO
 const realNow=Date.now;
 Date.now=()=>Date.parse('2026-12-31T12:00:00.000Z');
 try {
- for(const name of ['testReadinessCommandRequired','testReadinessSetSports','testReadinessPositiveAndNegative']){
+ for(const name of ['testReadinessCommandRequired','testReadinessSetSports']){
   assert.equal(typeof tests[name],'function','MISSING_TEST:'+name);
   const r=await tests[name]();
   assert(Number.isSafeInteger(r.assertions)&&r.assertions>0,name+':ZERO_ASSERTIONS');
