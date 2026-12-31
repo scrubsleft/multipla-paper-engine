@@ -1,0 +1,18 @@
+{
+  "repository": "scrubsleft/multipla-paper-data",
+  "commit": "14bdcbe07a7ad6be9a8bee72a62d3686d7415bef",
+  "files": {
+    "integrations/live-minimal/v1.0/minimal.mjs": "7a6b2cf43b12747b04f18512c9676dbc3b129e98",
+    "integrations/live-minimal/v1.0/market-routing.mjs": "c0445a58a636bc0ffff6f2e7c1208bf9f3e45c69",
+    "integrations/live-minimal/v1.0/foreground-io.mjs": "02ce058573364687843fbcaefa17f0e8698661cd",
+    "integrations/live-rapid-priority/v1.0/priority-rapid.mjs": "c8474f2722a7dc5ed1434d23e3fda6ef57def763",
+    "integrations/live-evolutivo/evolution.mjs": "552b4e7d92eef64cf8fafa661b4e87f585d92458",
+    "integrations/live-analysis-quality/v1.0/analysis-quality.mjs": "921897c0b7ed049ca7d86bc4ed3ab39725dfc377",
+    "integrations/snapshot-context-light/v1.0/context-light.mjs": "ae03070981950bc2c8aec1d3a63496f5a9a9ad3c",
+    "integrations/live-decision-lock/v1.0/decision-lock.mjs": "bf97a7449f8b5e4d0416d374c0286b910bca2c36",
+    "integrations/live-audit-010/controls.mjs": "180c611a330ecfc1336e302ecb702faeb1f42c07",
+    "integrations/live-fast-check/checks.mjs": "038afcdbf15b0a3e39c317b1495de468da32d4be",
+    "integrations/moviodds-fast/worker-v3.1.mjs": "53731e8290649b17363e016168987f144cae00c4",
+    "integrations/live-time-safe/v1.0/time-safe.mjs": "de3d2cbcbad190f7f9b6c4e3eafeddb536e27b14"
+  }
+}
