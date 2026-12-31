@@ -1,6 +1,6 @@
 # One-shot owner-authorized PAPER_ONLY delta on the audit branch ONLY.
 # No checkout action, packages, schedule, provider access, deployment or artifacts.
-name: 006 isolated adaptive native delta
+name: 006 isolated real-input trend reuse
 "on":
   push:
     branches: ['audit/006-native-delta-20261231']
@@ -14,12 +14,12 @@ jobs:
       github.ref == 'refs/heads/audit/006-native-delta-20261231' &&
       github.actor == github.repository_owner &&
       github.triggering_actor == github.repository_owner &&
-      github.event.head_commit.message == 'test(006): one-shot isolated adaptive native delta' &&
+      github.event.head_commit.message == 'test(006): one-shot real-input trend reuse' &&
       github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:
-      - name: Delta-only native ESM and synthetic cross-reader checks
+      - name: Real-input read-only paired execution
         shell: bash
         env:
           PAPER_DATA_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
@@ -28,11 +28,10 @@ jobs:
           umask 077
           python3 -I - <<'PY'
           import base64, hashlib, http.client, json, os, pathlib, re, ssl, subprocess, tempfile
-          C='583e103bdb3a7ae190990d2f30dda3281ef8cd70'
-          A='6b16d0abe75f22cc3a7c1881c26c1412ccdcd278'
-          H='b7ab03bdc083a2d1cb81e4fc34f9866e78f8f6b8'
-          S='b8d29215e7b304870ded6905e20e25ec5c40c1ab'
-          R='d2466c9c13d05938d51f3b678ffbfa0091877300'
+          C='086f4f563bd80b63ca05e071064967e071dde81c'
+          B='583e103bdb3a7ae190990d2f30dda3281ef8cd70'
+          S='896e53f980436035cd3481978598f374bfcb5f36'
+          F='0c0ee1be089bfdfff321879b7d6b7e981d98d6a8'
           M='5ab12c4219a3b3e56dc5e36ed9b33352d954edaf'
           shared={
               'integrations/live-audit-010/controls.mjs':'180c611a330ecfc1336e302ecb702faeb1f42c07',
@@ -48,13 +47,13 @@ jobs:
           tests='integrations/live-minimal/v1.0/tests.mjs'
           controls='integrations/live-audit-010/controls.mjs'
           specs={
-              'candidate':(C,{**shared,minimal:'f2f7f0c1a5ab77b56d17adab718112fc744a3630',quality:'55f941da9e0aba93f4ed1b8b699654ee5f392d79',tests:'adbef83ceede1fd60de482b504e4c95dca5ebab7'}),
-              'active':(A,{**shared,minimal:'7effba151cdd49ffe703d4d0262bf6dfd8ac0d43',quality:'921897c0b7ed049ca7d86bc4ed3ab39725dfc377'}),
-              'h24':(H,{**shared,controls:'0a1b4caa2ede602c49c94ce8cb94bc4f962f21cb',minimal:'12f74964e011a696d7d97f6f8b8bbb2d0df8f561',quality:'921897c0b7ed049ca7d86bc4ed3ab39725dfc377'})
+              'before':(B,{**shared,minimal:'f2f7f0c1a5ab77b56d17adab718112fc744a3630',quality:'55f941da9e0aba93f4ed1b8b699654ee5f392d79'}),
+              'after':(C,{**shared,minimal:'6f677b998eaade2bc44060e1ef673b2880fe4469',quality:'55f941da9e0aba93f4ed1b8b699654ee5f392d79'})
           }
           inputs={
-              'snapshot':(S,'data/live/snapshot_context_light/2026-12-31/slots/0613.json','0d48b88ced8e84422f4f642d00ae2b0ea795dc82'),
-              'completion':(R,'data/live/snapshot_context_light/2026-12-30/completion-20261230t225345099z.json','70d062106b86f490c1a6802d2808b843ece12040'),
+              'snapshot':(S,'data/live/snapshot_context_light/2026-12-31/slots/0643.json','8fc5ad43f9a42355d6c2f420222e88209ea57322'),
+              'basketball':(F,'data/live/moviodds_fast/results/v3-time-safe-20261231t064522553z-basketball.json','a90aed49764b4a1595615c99835a418b0ddd2e19'),
+              'soccer':(F,'data/live/moviodds_fast/results/v3-time-safe-20261231t064522553z-soccer.json','c2459528d0e5c2d61d577a21395f8ed034d00220'),
               'manifest':(M,'data/live/paper_audits/2026-12-30_prospective_006_previous_cycle_inventory.json','435b379ab1289b4a73d15ba631ae18e55a4b381e')
           }
           def require(x):
@@ -79,56 +78,97 @@ jobs:
                   for name,(ref,files) in specs.items():
                       for p,sha in files.items():
                           dest=root/name/p;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(read(ref,p,sha))
-                  config={}
+                  config={}; sources={}
+                  def save(ref,path,sha):
+                      key=json.dumps([ref,path],separators=(',',':'))
+                      if key in sources:
+                          require(sources[key]['blob']==sha);return
+                      raw=read(ref,path,sha)
+                      dest='source-'+str(len(sources))+'.json'
+                      (root/dest).write_bytes(raw)
+                      sources[key]={'path':path,'ref':ref,'blob':sha,'local':dest}
                   for name,(ref,p,sha) in inputs.items():
-                      raw=read(ref,p,sha)
-                      (root/(name+'.json')).write_bytes(raw)
+                      raw=read(ref,p,sha);(root/(name+'.json')).write_bytes(raw);save(ref,p,sha)
                       config[name]={'path':p,'ref':ref,'blob':sha}
+                  snap=json.loads((root/'snapshot.json').read_bytes())
+                  scopes={json.dumps([c['fixture']['sport'],c['fixture']['league']],separators=(',',':')) for c in snap['contexts']}
+                  def refs_in(x):
+                      if isinstance(x,dict):
+                          if all(isinstance(x.get(k),str) for k in ('ref','path','blob')):
+                              if x['path'].startswith('data/live/moviodds_fast/results/'):
+                                  save(x['ref'],x['path'],x['blob'])
+                          for v in x.values(): refs_in(v)
+                      elif isinstance(x,list):
+                          for v in x: refs_in(v)
+                  for c in snap['contexts']:
+                      refs_in(c['history'])
+                      for o in c['prepared_evidence']['live_evolution']['observations']:
+                          s=o['source'];save(s['ref'],s['path'],s['blob']);save(s['ref'],s['path'].replace('report.json','claim.json'),s['claim_blob'])
+                  for s in snap['completion_preparation']['source_scope_index']['entries']:
+                      if scopes.intersection(s['scopes']):
+                          save(s['ref'],s['path'],s['blob']);refs_in(json.loads(read(s['ref'],s['path'],s['blob'])))
                   conn.close()
                   (root/'refs.json').write_text(json.dumps(config))
+                  (root/'sources.json').write_text(json.dumps(sources))
                   script=r'''
           import {readFileSync} from "node:fs";
-          import {testExactCutoffDelta006,testContextLinkDelta006,testFlow006} from "./candidate/integrations/live-minimal/v1.0/tests.mjs";
-          import {readPaperResultQueue006 as h24} from "./h24/integrations/live-minimal/v1.0/minimal.mjs";
-          import {readPaperResultQueue006 as active} from "./active/integrations/live-minimal/v1.0/minimal.mjs";
-          const refs=JSON.parse(readFileSync("refs.json"));
-          const source=n=>({...refs[n],content:readFileSync(n+".json","utf8")});
-          const clean=(r,n)=>({n:r.checks.length,passed:r.passed,failed:r.checks.map((c,i)=>c.pass?null:i+1).filter(Boolean),ok:r.checks.length===n&&r.passed===n&&r.failed.length===0});
-          let cutoff=null,context=null,flow=null,cross=0,stage="CUTOFF";
+          import {performance} from "node:perf_hooks";
+          import * as before from "./before/integrations/live-minimal/v1.0/minimal.mjs";
+          import * as after from "./after/integrations/live-minimal/v1.0/minimal.mjs";
+          const read=n=>JSON.parse(readFileSync(n+".json","utf8")),refs=read("refs"),srcs=read("sources"),snapshot=read("snapshot"),manifest=read("manifest");
+          const load=async({path,ref})=>{const s=srcs[JSON.stringify([ref,path])];if(!s)throw Error("ISOLATED_SOURCE_NOT_PRELOADED");return {sha:s.blob,content:readFileSync(s.local,"utf8")};};
+          const fixtures=snapshot.contexts.map(c=>c.fixture),resultReview={reset_proof:{...refs.manifest,verified:true,manifest},release:null,cycle_id:null};
+          const quant=(a,p)=>a.length?Math.round([...a].sort((a,b)=>a-b)[Math.ceil(a.length*p)-1]*1000)/1000:null;
+          const refsFor=sport=>{const r=read(sport);return {...refs[sport],request_id:r.request_id,request_commit:r.request_commit};};
+          const profile=(sport,q)=>{const n=String(q.group_name??"").toLowerCase();return sport==="basketball"?(/team.*total|team to score|race to/.test(n)?"basketball_team_points":/total|points|odd\/even/.test(n)?"basketball_totals":"basketball_result_handicap"):(/corner/.test(n)?"soccer_corners":/card/.test(n)?"soccer_cards":/next goal|remaining/.test(n)?"soccer_residual_goals":/goal|both teams.*score/.test(n)?"soccer_goals":"soccer_result_handicap");};
+          async function run(mod,command){
+            const pass=mod.openExecutionPass(load,{command,resultReview}),totalStart=performance.now(),timings=[],starts=new Map(),inventory=[],records=[];
+            let captureCalls=0,assessCalls=0,archiveReached=false;
+            const canWork=()=>true;
+            const deny=async()=>{throw Error("ISOLATED_READ_ONLY_NO_PUBLICATION");};
+            const out=await pass.runLive006({
+              adapter:{readHead:deny,readTree:deny,stage:deny,moveRef:deny,loadFile:load},canWork,
+              discover:async()=>({contexts:fixtures.map(f=>({...refs.snapshot,selectedFixtureIds:[String(f.id)],enrichmentSources:[]}))}),
+              recover:async()=>({exhausted:true,reason:"Read-only paired captured-input replay: no fresh quote or additional recovery asserted"}),
+              capture:async({context,readers})=>{
+                captureCalls++;const f=context.fixture,source=refsFor(f.sport),inv=await readers.reviewMarketInventory(source,{fixtureId:String(f.id)});
+                const offers=inv.rows.filter(r=>r.state==="REQUIRES_EXACT_MARKET_PREPARATION"&&r.quote.odds_dec>=1.6&&r.quote.odds_dec<=2.5);
+                inventory.push({sport:f.sport,all:inv.returned??inv.rows.length,groups:new Set(inv.rows.map(r=>r.quote.group_id)).size,eligible:offers.length,eligible_groups:new Set(offers.map(r=>r.quote.group_id)).size});
+                return {offers:offers.map(r=>{
+                  const spec={fixture_id:String(f.id),market_key:r.market_key,selection_id:r.selection_id,profile:profile(f.sport,r.quote),period_names:[],capture_source:source};
+                  starts.set(JSON.stringify([String(f.id),r.market_key,r.selection_id]),performance.now());
+                  return {spec,inventory:[],inventory_complete:false,inspectReadiness:()=>null,assess:()=>{assessCalls++;throw Error("ISOLATED_NO_FRESH_QUOTE_OR_ANALYST_PROOF");}};
+                }),reason:"No fresh operational certification in captured-input replay"};
+              },
+              onDecision:r=>{records.push(r);const s=starts.get(JSON.stringify([r.fixture_id,r.market_key,r.selection_id]));if(s!==undefined)timings.push(performance.now()-s);},
+              archive:async p=>{archiveReached=true;return {screeningPath:"data/live/paper_screening/isolated-readonly-006.json",confirmedRecords:[],screening:{mode:"PAPER_ONLY",record_type:"PAPER_SCREENING",session_id:"isolated-real-input-006",cohort:"A",coverage:{discovery_complete_within_declared_scope:false,evaluated_events_complete:false,opportunities_complete:false},events:fixtures.map((f,i)=>({event_key:"fixture-"+i,fixture_id:String(f.id),sport:f.sport,provider_namespace:"MoviOdds",live_status:"LIVE",admission:"ADMITTED",market_evaluated:false})),opportunities:[],confirmed:[]}};}
+            });
+            const norm=r=>JSON.stringify([r.fixture_id,r.market_key,r.selection_id,r.stageA.status,Object.values(r.stageA.dimensions).map(d=>[d.state,d.percent]),r.outcome.status,r.signals]);
+            const sportStats=fixtures.map(f=>{const rr=records.filter(r=>r.fixture_id===String(f.id));return {sport:f.sport,attempts:rr.length,verified_min:rr.length?Math.min(...rr.map(r=>r.signals.verified)):null,verified_max:rr.length?Math.max(...rr.map(r=>r.signals.verified)):null,signals:rr.length?Object.keys(rr[0].stageA.dimensions).map(k=>({verified:rr.filter(r=>r.stageA.dimensions[k].state==="VERIFIED").length,missing:rr.filter(r=>r.stageA.dimensions[k].state==="MISSING").length,pending:rr.filter(r=>r.stageA.dimensions[k].state==="PENDING").length,na:rr.filter(r=>r.stageA.dimensions[k].state==="NOT_APPLICABLE").length})):[],shadow:rr.reduce((a,r)=>{const k=r.adaptive_shadow?.state??r.adaptive_shadow?.status??"NONE";a[k]=(a[k]??0)+1;return a;},{})};});
+            return {norm:records.map(norm).sort(),summary:{command,state:out.state,results:out.results?.review?.state,inventory:inventory.sort((a,b)=>a.sport.localeCompare(b.sport)),sports:sportStats,captureCalls,assessCalls,archiveReached,auditIssues:out.audit010?.issues?.length??null,publication:!!out.publication,decisions:records.filter(r=>r.outcome.decision).length,release:out.release_authorized,errors:out.errors.map(e=>/^[A-Z0-9_]+$/.test(e)?e:"OTHER"),metrics:pass.metrics(),p50_ms:quant(timings,.5),p95_ms:quant(timings,.95),elapsed_ms:Math.round((performance.now()-totalStart)*1000)/1000}};
+          }
           try{
-            cutoff=clean(await testExactCutoffDelta006(),11);
-            stage="CONTEXT";
-            context=clean(testContextLinkDelta006({snapshot:source("snapshot"),completion:source("completion")}),8);
-            stage="WRITER";
-            const normal=r=>JSON.stringify([r.state,r.originals?.map(x=>[x.id,x.source.blob,x.fixture?.id]),r.existing_history]);
-            const reader=async opts=>{
-              const a=await h24(opts),b=await active(opts);
-              if(normal(a)!==normal(b))throw Error("CROSS_READER_MISMATCH");
-              cross++;
-              return a;
-            };
-            const r=await testFlow006({manifest:JSON.parse(readFileSync("manifest.json")),h24Reader:reader,onlyKinds:["positive"]});
-            flow={n:r.checks.length,passed:r.passed,failed:r.checks.map((c,i)=>c.pass?null:i+1).filter(Boolean),cases:r.observations.length,ok:r.passed===r.checks.length&&r.failed.length===0&&r.observations.length===2&&cross===2};
-            stage="COMPLETE";
-          }catch(e){stage+="_ERROR";}
-          const ok=!!(cutoff?.ok&&context?.ok&&flow?.ok&&stage==="COMPLETE");
-          console.log(JSON.stringify({node:process.version,cutoff,context,flow,cross,stage,ok}));
-          if(!ok)process.exitCode=1;
+            const pairs=[];
+            for(const cmd of ["FULL TEST LIVE","LIVE NOW RAPIDO"]){
+              const b=await run(before,cmd),a=await run(after,cmd);
+              pairs.push({same:JSON.stringify(b.norm)===JSON.stringify(a.norm),before:b.summary,after:a.summary});
+            }
+            const ok=pairs.every(p=>p.same&&p.after.sports.reduce((n,x)=>n+x.attempts,0)>0&&p.after.metrics.h24_trend_reuses>0&&!p.after.publication&&!p.after.decisions&&!p.after.release);
+            console.log(JSON.stringify({node:process.version,pairs,ok}));if(!ok)process.exitCode=1;
+          }catch(e){console.log(JSON.stringify({node:process.version,pairs:[],ok:false,error:/^[A-Z0-9_]+$/.test(e.message)?e.message:"OTHER"}));process.exitCode=1;}
           '''
                   (root/'delta.mjs').write_text(script)
                   env={'PATH':os.environ.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8'}
-                  result=subprocess.run(['node','delta.mjs'],cwd=d,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=60)
+                  result=subprocess.run(['node','delta.mjs'],cwd=d,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=100)
                   try:
-                      j=json.loads(result.stdout)
-                      require(set(j)=={'node','cutoff','context','flow','cross','stage','ok'} and re.fullmatch(r'v\d+\.\d+\.\d+',j['node']))
-                      print('006_NATIVE_DELTA '+json.dumps(j,separators=(',',':')),flush=True)
+                      j=json.loads(result.stdout);require(isinstance(j.get('pairs'),list) and re.fullmatch(r'v\d+\.\d+\.\d+',j['node']))
+                      print('006_REAL_TREND_DELTA '+json.dumps(j,separators=(',',':')),flush=True)
                   except Exception:
-                      print('006_NATIVE_DELTA_NO_VALID_MARKER',flush=True)
-                      raise RuntimeError('NATIVE_GATE')
+                      print('006_REAL_TREND_NO_VALID_MARKER',flush=True);raise RuntimeError('NATIVE_GATE')
                   require(result.returncode==0 and j['ok'] is True)
           try:
               main()
           except Exception:
-              print('006_NATIVE_GATE_HOLD',flush=True)
+              print('006_REAL_TREND_GATE_HOLD',flush=True)
               raise SystemExit(1)
           PY
