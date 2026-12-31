@@ -16,8 +16,8 @@ exec sudo -n env -i PATH=/usr/bin:/bin NODE_BIN="$NODE_BIN" timeout 90s unshare 
  exec /usr/bin/setpriv --no-new-privs /usr/bin/bwrap --unshare-all --share-net --new-session --die-with-parent --cap-drop ALL \
    --uid 65534 --gid 65534 --clearenv \
    --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind-try /lib64 /lib64 --ro-bind-try /bin /bin \
-   --proc /proc --dev /dev --tmpfs /tmp \\
-   --ro-bind "$NODE_BIN" /preflight-node \\
+   --proc /proc --dev /dev --tmpfs /tmp \
+   --ro-bind "$NODE_BIN" /preflight-node \
    --setenv PATH /usr/bin:/bin --setenv HOME /tmp --setenv TMPDIR /tmp \
    --chdir /tmp /preflight-node --input-type=module -e '\''
 import assert from "node:assert/strict";
