@@ -1,0 +1,29 @@
+name: Binding 006 alternative process isolation gate
+on:
+  push:
+    branches: [audit-binding-006-20261231]
+permissions: {}
+jobs:
+  isolate:
+    if: github.repository == 'scrubsleft/multipla-paper-engine' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Test bubblewrap network isolation without credentials
+        shell: bash
+        env:
+          GITHUB_TOKEN: ''
+          PAPER_DATA_TOKEN: ''
+          MOVIODDS_API_KEY: ''
+        run: |
+          set -euo pipefail
+          umask 077
+          if ! command -v bwrap >/dev/null 2>&1; then
+            echo "HOLD BWRAP_NOT_INSTALLED"
+            exit 2
+          fi
+          if ! bwrap --die-with-parent --unshare-net --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind /lib64 /lib64 --ro-bind /etc /etc --proc /proc --dev /dev --tmpfs /tmp --chdir /tmp /usr/bin/node -e 'const net=require("node:net"); const s=net.connect({host:"1.1.1.1",port:443,timeout:1500}); s.on("connect",()=>process.exit(3)); s.on("error",()=>process.exit(0)); s.on("timeout",()=>process.exit(0));' >/dev/null 2>&1; then
+            echo "HOLD BWRAP_ISOLATION_UNAVAILABLE"
+            exit 2
+          fi
+          echo "PASS bubblewrap process network deny; NOT ORIGINAL CANDIDATE E2E"
