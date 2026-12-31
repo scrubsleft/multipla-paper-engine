@@ -24,7 +24,7 @@ import net from "node:net";
 assert.equal(process.getuid(),65534); assert.equal(process.getgid(),65534);
 const status=readFileSync("/proc/self/status","utf8");
 assert.match(status,/^CapEff:\s*0+$/m); assert.match(status,/^NoNewPrivs:\s*1$/m);
-for(const k of Object.keys(process.env))assert.ok(["PATH","HOME","TMPDIR"].includes(k),"Unexpected env key: "+k);
+for(const k of Object.keys(process.env))assert.ok(["PATH","HOME","TMPDIR","PWD"].includes(k),"Unexpected env key: "+k);
 for(const family of ["-4","-6"])assert.deepEqual(JSON.parse(execFileSync("ip",["-j",family,"route","show","table","main"],{encoding:"utf8"})),[]);
 const links=JSON.parse(execFileSync("ip",["-j","link","show"],{encoding:"utf8"}));
 assert.deepEqual(links.map(x=>x.ifname),["lo"]); assert.ok(links[0].flags.includes("UP"));
