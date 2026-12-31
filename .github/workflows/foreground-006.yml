@@ -1,0 +1,55 @@
+name: Engine integration test
+run-name: Engine integration test
+"on":
+  push:
+    branches: [foreground-006]
+permissions: {}
+concurrency:
+  group: engine-integration-006
+  cancel-in-progress: false
+jobs:
+  test:
+    if: >-
+      github.repository == 'scrubsleft/multipla-paper-engine' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/foreground-006' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.run_attempt == 1 && !github.event.created &&
+      !github.event.deleted && !github.event.forced &&
+      startsWith(github.event.head_commit.message, 'Test ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Run isolated integration test
+        shell: bash
+        env:
+          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          ulimit -c 0
+          node --input-type=module >/dev/null 2>&1 <<'JS'
+          import {createHash} from "node:crypto";
+          import {mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
+          import {execFileSync} from "node:child_process";
+          const e=process.env, event=JSON.parse(readFileSync(e.GITHUB_EVENT_PATH));
+          const id=/^Test ([a-f0-9]{32})$/.exec(event.head_commit.message.trim())?.[1];
+          const ts=Date.parse(event.head_commit.timestamp);
+          if(!id||!e.ACCESS||e.RUNNER_DEBUG==="1"||event.after!==e.GITHUB_SHA||
+             event.head_commit.id!==event.after||event.commits?.length!==1||
+             !(ts<=Date.now()+5000&&ts>=Date.now()-900000))throw Error();
+          const dir=mkdtempSync(e.RUNNER_TEMP+"/job-");
+          try {
+            const url="https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/engine-006/bootstrap.mjs?ref=engine-006";
+            const r=await fetch(url,{headers:{Authorization:"Bearer "+e.ACCESS,Accept:"application/vnd.github.raw+json"},
+              redirect:"error",signal:AbortSignal.timeout(20000)});
+            if(!r.ok)throw Error();
+            const file=Buffer.from(await r.arrayBuffer());
+            if(createHash("sha256").update(file).digest("hex")!=="4688aded37412154f597bdf2f71b590a1eea027787f2ad7c60ebc9d18c8f485a")throw Error();
+            writeFileSync(dir+"/test.mjs",file,{flag:"wx",mode:0o600});
+            execFileSync(process.execPath,["test.mjs"],{cwd:dir,stdio:"ignore",timeout:555000,
+              env:{HOME:dir,TMPDIR:dir,GITHUB_TOKEN:e.ACCESS,ID:id,BEFORE:event.before,
+                AFTER:event.after,STAMP:String(ts),RUN:e.GITHUB_RUN_ID}});
+          } finally {rmSync(dir,{recursive:true,force:true});}
+          JS
