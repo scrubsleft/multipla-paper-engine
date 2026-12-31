@@ -1,6 +1,6 @@
 # One-shot owner-authorized PAPER_ONLY delta on the audit branch ONLY.
 # No checkout action, packages, schedule, provider access, deployment or artifacts.
-name: 006 isolated real-input trend reuse
+name: 006 isolated selective technical acceptance
 "on":
   push:
     branches: ['audit/006-native-delta-20261231']
@@ -14,12 +14,12 @@ jobs:
       github.ref == 'refs/heads/audit/006-native-delta-20261231' &&
       github.actor == github.repository_owner &&
       github.triggering_actor == github.repository_owner &&
-      github.event.head_commit.message == 'test(006): one-shot real-input trend reuse' &&
+      github.event.head_commit.message == 'test(006): selective trend port and new prekickoff evidence' &&
       github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:
-      - name: Real-input read-only paired execution
+      - name: New-input native selective acceptance and prekickoff preparation
         shell: bash
         env:
           PAPER_DATA_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
@@ -28,10 +28,13 @@ jobs:
           umask 077
           python3 -I - <<'PY'
           import base64, hashlib, http.client, json, os, pathlib, re, ssl, subprocess, tempfile
+          A='6b16d0abe75f22cc3a7c1881c26c1412ccdcd278'
+          T='7dc039c768e1be59cffe95e2de658fbc6e1618db'
           C='086f4f563bd80b63ca05e071064967e071dde81c'
-          B='583e103bdb3a7ae190990d2f30dda3281ef8cd70'
-          S='896e53f980436035cd3481978598f374bfcb5f36'
-          F='0c0ee1be089bfdfff321879b7d6b7e981d98d6a8'
+          S='9ca754751a8f87589fde8e708263e737abb61da2'
+          P='16276e3794edfb64eeb57d2cacb4b621b5898af1'
+          F='27e3c0f6d7915bd75e8372714cf80f8a7c6151b1'
+          R='8382cd15dd9cb7acfb6fdb4914bed7e9c4fc1e2e'
           M='5ab12c4219a3b3e56dc5e36ed9b33352d954edaf'
           shared={
               'integrations/live-audit-010/controls.mjs':'180c611a330ecfc1336e302ecb702faeb1f42c07',
@@ -47,13 +50,16 @@ jobs:
           tests='integrations/live-minimal/v1.0/tests.mjs'
           controls='integrations/live-audit-010/controls.mjs'
           specs={
-              'before':(B,{**shared,minimal:'f2f7f0c1a5ab77b56d17adab718112fc744a3630',quality:'55f941da9e0aba93f4ed1b8b699654ee5f392d79'}),
-              'after':(C,{**shared,minimal:'6f677b998eaade2bc44060e1ef673b2880fe4469',quality:'55f941da9e0aba93f4ed1b8b699654ee5f392d79'})
+              'active':(A,{**shared,minimal:'7effba151cdd49ffe703d4d0262bf6dfd8ac0d43',quality:'921897c0b7ed049ca7d86bc4ed3ab39725dfc377'}),
+              'technical':(T,{**shared,minimal:'8c142ca435b402c2c02f254b924cf4aab7aea06a',quality:'921897c0b7ed049ca7d86bc4ed3ab39725dfc377'}),
+              'shadow':(C,{**shared,minimal:'6f677b998eaade2bc44060e1ef673b2880fe4469',quality:'55f941da9e0aba93f4ed1b8b699654ee5f392d79'})
           }
           inputs={
-              'snapshot':(S,'data/live/snapshot_context_light/2026-12-31/slots/0643.json','8fc5ad43f9a42355d6c2f420222e88209ea57322'),
-              'basketball':(F,'data/live/moviodds_fast/results/v3-time-safe-20261231t064522553z-basketball.json','a90aed49764b4a1595615c99835a418b0ddd2e19'),
-              'soccer':(F,'data/live/moviodds_fast/results/v3-time-safe-20261231t064522553z-soccer.json','c2459528d0e5c2d61d577a21395f8ed034d00220'),
+              'snapshot':(S,'data/live/snapshot_context_light/2026-12-31/slots/0733.json','364e0ee842b74e09c2b4eaaae27cdaae4bef3547'),
+              'pregame':(P,'data/live/snapshot_context_light/2026-12-31/slots/0723.json','2fa583ec504f6fc41a6a26ab95cab071934e07f2'),
+              'page':(P,'data/live/snapshot_context_light/2026-12-31/slots/0723-upcoming-001.json','bfd1f10a1f4156d613c30c154bbb855cac07b9e7'),
+              'capture':(F,'data/live/moviodds_fast/results/v3-time-safe-20261231t074156599z-basketball.json','668780834034fa06a068c4bcead0056660facb64'),
+              'completion':(R,'data/live/snapshot_context_light/2026-12-31/completion-20261231t074037678z.json','4519f0017dee38904945cd809461d1b45b547e33'),
               'manifest':(M,'data/live/paper_audits/2026-12-30_prospective_006_previous_cycle_inventory.json','435b379ab1289b4a73d15ba631ae18e55a4b381e')
           }
           def require(x):
@@ -67,8 +73,7 @@ jobs:
                   require(re.fullmatch('[a-f0-9]{40}',ref) and re.fullmatch('[a-f0-9]{40}',sha))
                   if sha in cache: return cache[sha]
                   conn.request('GET','/repos/scrubsleft/multipla-paper-data/contents/'+path+'?ref='+ref,headers={'Authorization':'Bearer '+token,'Accept':'application/vnd.github+json','User-Agent':'paper-only-006-delta'})
-                  r=conn.getresponse();data=r.read(8*1024*1024)
-                  require(r.status==200)
+                  r=conn.getresponse();data=r.read(8*1024*1024);require(r.status==200)
                   j=json.loads(data);raw=base64.b64decode(j['content'],validate=False)
                   require(j['sha']==sha and j['size']==len(raw) and hashlib.sha1(('blob '+str(len(raw))+'\0').encode()+raw).hexdigest()==sha)
                   cache[sha]=raw
@@ -78,20 +83,23 @@ jobs:
                   for name,(ref,files) in specs.items():
                       for p,sha in files.items():
                           dest=root/name/p;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(read(ref,p,sha))
-                  config={}; sources={}
+                  config={};sources={}
                   def save(ref,path,sha):
                       key=json.dumps([ref,path],separators=(',',':'))
                       if key in sources:
                           require(sources[key]['blob']==sha);return
-                      raw=read(ref,path,sha)
-                      dest='source-'+str(len(sources))+'.json'
+                      raw=read(ref,path,sha);dest='source-'+str(len(sources))+'.json'
                       (root/dest).write_bytes(raw)
                       sources[key]={'path':path,'ref':ref,'blob':sha,'local':dest}
                   for name,(ref,p,sha) in inputs.items():
                       raw=read(ref,p,sha);(root/(name+'.json')).write_bytes(raw);save(ref,p,sha)
                       config[name]={'path':p,'ref':ref,'blob':sha}
                   snap=json.loads((root/'snapshot.json').read_bytes())
-                  scopes={json.dumps([c['fixture']['sport'],c['fixture']['league']],separators=(',',':')) for c in snap['contexts']}
+                  pre=json.loads((root/'pregame.json').read_bytes())
+                  page=json.loads((root/'page.json').read_bytes())
+                  targets={'206758920','206772598','206635681','206635846'}
+                  upcoming=[c for c in pre['upcoming_contexts']+page['upcoming_contexts'] if c['fixture']['id'] in targets]
+                  require(len(upcoming)==4)
                   def refs_in(x):
                       if isinstance(x,dict):
                           if all(isinstance(x.get(k),str) for k in ('ref','path','blob')):
@@ -100,61 +108,112 @@ jobs:
                           for v in x.values(): refs_in(v)
                       elif isinstance(x,list):
                           for v in x: refs_in(v)
-                  for c in snap['contexts']:
+                  live=[c for c in snap['contexts'] if c['fixture']['id']=='206770399']
+                  require(len(live)==1)
+                  for c in live+upcoming:
                       refs_in(c['history'])
-                      for o in c['prepared_evidence']['live_evolution']['observations']:
-                          s=o['source'];save(s['ref'],s['path'],s['blob']);save(s['ref'],s['path'].replace('report.json','claim.json'),s['claim_blob'])
-                  for s in snap['completion_preparation']['source_scope_index']['entries']:
-                      if scopes.intersection(s['scopes']):
-                          save(s['ref'],s['path'],s['blob']);refs_in(json.loads(read(s['ref'],s['path'],s['blob'])))
+                  for o in live[0]['prepared_evidence']['live_evolution']['observations']:
+                      s=o['source'];save(s['ref'],s['path'],s['blob']);save(s['ref'],s['path'].replace('report.json','claim.json'),s['claim_blob'])
+                  for doc,ctx in ((snap,live),(pre,upcoming)):
+                      scopes={json.dumps([c['fixture']['sport'],c['fixture']['league']],separators=(',',':')) for c in ctx}
+                      for s in doc['completion_preparation']['source_scope_index']['entries']:
+                          if scopes.intersection(s['scopes']):
+                              save(s['ref'],s['path'],s['blob']);refs_in(json.loads(read(s['ref'],s['path'],s['blob'])))
                   conn.close()
                   (root/'refs.json').write_text(json.dumps(config))
                   (root/'sources.json').write_text(json.dumps(sources))
                   script=r'''
           import {readFileSync} from "node:fs";
+          import {createHash} from "node:crypto";
           import {performance} from "node:perf_hooks";
-          import * as before from "./before/integrations/live-minimal/v1.0/minimal.mjs";
-          import * as after from "./after/integrations/live-minimal/v1.0/minimal.mjs";
-          const read=n=>JSON.parse(readFileSync(n+".json","utf8")),refs=read("refs"),srcs=read("sources"),snapshot=read("snapshot"),manifest=read("manifest");
+          import * as active from "./active/integrations/live-minimal/v1.0/minimal.mjs";
+          import * as technical from "./technical/integrations/live-minimal/v1.0/minimal.mjs";
+          import * as shadow from "./shadow/integrations/live-minimal/v1.0/minimal.mjs";
+          const read=n=>JSON.parse(readFileSync(n+".json","utf8")),refs=read("refs"),srcs=read("sources"),snapshot=read("snapshot"),pregame=read("pregame"),page=read("page"),manifest=read("manifest"),captured=read("capture");
           const load=async({path,ref})=>{const s=srcs[JSON.stringify([ref,path])];if(!s)throw Error("ISOLATED_SOURCE_NOT_PRELOADED");return {sha:s.blob,content:readFileSync(s.local,"utf8")};};
-          const fixtures=snapshot.contexts.map(c=>c.fixture),resultReview={reset_proof:{...refs.manifest,verified:true,manifest},release:null,cycle_id:null};
+          const f=snapshot.contexts.find(c=>c.fixture.id==="206770399").fixture;
+          const source={...refs.capture,request_id:captured.request_id,request_commit:captured.request_commit};
+          const resultReview={reset_proof:{...refs.manifest,verified:true,manifest},release:null,cycle_id:null};
           const quant=(a,p)=>a.length?Math.round([...a].sort((a,b)=>a-b)[Math.ceil(a.length*p)-1]*1000)/1000:null;
-          const refsFor=sport=>{const r=read(sport);return {...refs[sport],request_id:r.request_id,request_commit:r.request_commit};};
-          const profile=(sport,q)=>{const n=String(q.group_name??"").toLowerCase();return sport==="basketball"?(/team.*total|team to score|race to/.test(n)?"basketball_team_points":/total|points|odd\/even/.test(n)?"basketball_totals":"basketball_result_handicap"):(/corner/.test(n)?"soccer_corners":/card/.test(n)?"soccer_cards":/next goal|remaining/.test(n)?"soccer_residual_goals":/goal|both teams.*score/.test(n)?"soccer_goals":"soccer_result_handicap");};
+          const profile=q=>{const n=String(q.group_name??"").toLowerCase();return /team.*total|team to score|race to|quarter .+ to score/.test(n)?"basketball_team_points":/total|points|odd\/even/.test(n)||q.line==="Total"?"basketball_totals":"basketball_result_handicap";};
+          const periodNames=q=>/3rd Quarter/.test(q.group_name??"")?["Quarter 3"]:/2nd Half/.test(q.group_name??"")?["Quarter 3","Quarter 4"]:["Quarter 1","Quarter 2","Quarter 3","Quarter 4"];
           async function run(mod,command){
-            const pass=mod.openExecutionPass(load,{command,resultReview}),totalStart=performance.now(),timings=[],starts=new Map(),inventory=[],records=[];
-            let captureCalls=0,assessCalls=0,archiveReached=false;
-            const canWork=()=>true;
+            const pass=mod.openExecutionPass(load,{command,resultReview}),t=performance.now(),timings=[],starts=new Map(),records=[];
+            let inventory=null,captureCalls=0,assessCalls=0;
             const deny=async()=>{throw Error("ISOLATED_READ_ONLY_NO_PUBLICATION");};
             const out=await pass.runLive006({
-              adapter:{readHead:deny,readTree:deny,stage:deny,moveRef:deny,loadFile:load},canWork,
-              discover:async()=>({contexts:fixtures.map(f=>({...refs.snapshot,selectedFixtureIds:[String(f.id)],enrichmentSources:[]}))}),
-              recover:async()=>({exhausted:true,reason:"Read-only paired captured-input replay: no fresh quote or additional recovery asserted"}),
-              capture:async({context,readers})=>{
-                captureCalls++;const f=context.fixture,source=refsFor(f.sport),inv=await readers.reviewMarketInventory(source,{fixtureId:String(f.id)});
-                const offers=inv.rows.filter(r=>r.state==="REQUIRES_EXACT_MARKET_PREPARATION"&&r.quote.odds_dec>=1.6&&r.quote.odds_dec<=2.5);
-                inventory.push({sport:f.sport,all:inv.returned??inv.rows.length,groups:new Set(inv.rows.map(r=>r.quote.group_id)).size,eligible:offers.length,eligible_groups:new Set(offers.map(r=>r.quote.group_id)).size});
-                return {offers:offers.map(r=>{
-                  const spec={fixture_id:String(f.id),market_key:r.market_key,selection_id:r.selection_id,profile:profile(f.sport,r.quote),period_names:[],capture_source:source};
-                  starts.set(JSON.stringify([String(f.id),r.market_key,r.selection_id]),performance.now());
+              adapter:{readHead:deny,readTree:deny,stage:deny,moveRef:deny,loadFile:load},canWork:()=>true,
+              discover:async()=>({contexts:[{...refs.snapshot,selectedFixtureIds:[f.id],enrichmentSources:[]}]}),
+              recover:async()=>({exhausted:true,reason:"Captured-input acceptance; incomplete bilateral material evidence and historical periods, no fresh final quote certification"}),
+              capture:async({readers})=>{
+                captureCalls++;
+                const inv=await readers.reviewMarketInventory(source,{fixtureId:f.id}),offers=inv.rows.filter(r=>r.state==="REQUIRES_EXACT_MARKET_PREPARATION"&&r.quote.odds_dec>=1.6&&r.quote.odds_dec<=2.5);
+                inventory={all:inv.returned??inv.rows.length,groups:new Set(inv.rows.map(r=>r.quote.group_id)).size,eligible:offers.length,eligible_groups:new Set(offers.map(r=>r.quote.group_id)).size,sequence_required:offers.filter(r=>r.tracker_requirement?.kind==="EVENT_SEQUENCE").length};
+                return {offers:await Promise.all(offers.map(async r=>{
+                  const q=r.quote,pr=profile(q),spec={fixture_id:f.id,market_key:r.market_key,selection_id:r.selection_id,profile:pr,period_names:periodNames(q),capture_source:source};
+                  // Only the explicit third-quarter score family is bound to
+                  // historical period scope. This is not a final settlement or quote review.
+                  if(q.group_id==="108"&&q.group_name==="3rd Quarter"&&String(q.period)==="3"&&q.market_key==="108|3"&&["Line","Total","To Win"].includes(q.line)){
+                    const a=await readers.candidate(source,{fixtureId:f.id,selectionId:r.selection_id,includeBoard:false});
+                    if(a.observation?.market_key===r.market_key){
+                      const scope={profile:pr,basis:"NAMED_PERIOD",segment:"Quarter 3",metric:q.line==="Total"?"POINTS":"RESULT_MARGIN",subject:"match",settlement:"NAMED_PERIOD",period_names:["Quarter 3"]};
+                      Object.assign(spec,{market_scope:scope,market_scope_review:{state:"VERIFIED",note:"Exact provider period score scope only; settlement and current quote not certified",market_key:r.market_key,market_binding:r.market_binding,scope,reviewed_utc:new Date().toISOString(),refs:[source]}});
+                    }
+                  }
+                  starts.set(JSON.stringify([r.market_key,r.selection_id]),performance.now());
                   return {spec,inventory:[],inventory_complete:false,inspectReadiness:()=>null,assess:()=>{assessCalls++;throw Error("ISOLATED_NO_FRESH_QUOTE_OR_ANALYST_PROOF");}};
-                }),reason:"No fresh operational certification in captured-input replay"};
+                })),reason:"No fresh operational certification in captured-input acceptance"};
               },
-              onDecision:r=>{records.push(r);const s=starts.get(JSON.stringify([r.fixture_id,r.market_key,r.selection_id]));if(s!==undefined)timings.push(performance.now()-s);},
-              archive:async p=>{archiveReached=true;return {screeningPath:"data/live/paper_screening/isolated-readonly-006.json",confirmedRecords:[],screening:{mode:"PAPER_ONLY",record_type:"PAPER_SCREENING",session_id:"isolated-real-input-006",cohort:"A",coverage:{discovery_complete_within_declared_scope:false,evaluated_events_complete:false,opportunities_complete:false},events:fixtures.map((f,i)=>({event_key:"fixture-"+i,fixture_id:String(f.id),sport:f.sport,provider_namespace:"MoviOdds",live_status:"LIVE",admission:"ADMITTED",market_evaluated:false})),opportunities:[],confirmed:[]}};}
+              onDecision:r=>{records.push(r);const s=starts.get(JSON.stringify([r.market_key,r.selection_id]));if(s!==undefined)timings.push(performance.now()-s);},
+              archive:async()=>({screeningPath:"data/live/paper_screening/isolated-selective-006.json",confirmedRecords:[],screening:{mode:"PAPER_ONLY",record_type:"PAPER_SCREENING",session_id:"isolated-selective-006",cohort:"A",coverage:{discovery_complete_within_declared_scope:false,evaluated_events_complete:false,opportunities_complete:false},events:[{event_key:"fixture-0",fixture_id:f.id,sport:f.sport,provider_namespace:"MoviOdds",live_status:"LIVE",admission:"ADMITTED",market_evaluated:false}],opportunities:[],confirmed:[]}})
             });
             const norm=r=>JSON.stringify([r.fixture_id,r.market_key,r.selection_id,r.stageA.status,Object.values(r.stageA.dimensions).map(d=>[d.state,d.percent]),r.outcome.status,r.signals]);
-            const sportStats=fixtures.map(f=>{const rr=records.filter(r=>r.fixture_id===String(f.id));return {sport:f.sport,attempts:rr.length,verified_min:rr.length?Math.min(...rr.map(r=>r.signals.verified)):null,verified_max:rr.length?Math.max(...rr.map(r=>r.signals.verified)):null,signals:rr.length?Object.keys(rr[0].stageA.dimensions).map(k=>({verified:rr.filter(r=>r.stageA.dimensions[k].state==="VERIFIED").length,missing:rr.filter(r=>r.stageA.dimensions[k].state==="MISSING").length,pending:rr.filter(r=>r.stageA.dimensions[k].state==="PENDING").length,na:rr.filter(r=>r.stageA.dimensions[k].state==="NOT_APPLICABLE").length})):[],shadow:rr.reduce((a,r)=>{const k=r.adaptive_shadow?.state??r.adaptive_shadow?.status??"NONE";a[k]=(a[k]??0)+1;return a;},{})};});
-            return {norm:records.map(norm).sort(),summary:{command,state:out.state,results:out.results?.review?.state,inventory:inventory.sort((a,b)=>a.sport.localeCompare(b.sport)),sports:sportStats,captureCalls,assessCalls,archiveReached,auditIssues:out.audit010?.issues?.length??null,publication:!!out.publication,decisions:records.filter(r=>r.outcome.decision).length,release:out.release_authorized,errors:out.errors.map(e=>/^[A-Z0-9_]+$/.test(e)?e:"OTHER"),metrics:pass.metrics(),p50_ms:quant(timings,.5),p95_ms:quant(timings,.95),elapsed_ms:Math.round((performance.now()-totalStart)*1000)/1000}};
+            const signals=records.length?Object.keys(records[0].stageA.dimensions).map(k=>({verified:records.filter(r=>r.stageA.dimensions[k].state==="VERIFIED").length,missing:records.filter(r=>r.stageA.dimensions[k].state==="MISSING").length,pending:records.filter(r=>r.stageA.dimensions[k].state==="PENDING").length,na:records.filter(r=>r.stageA.dimensions[k].state==="NOT_APPLICABLE").length})):[],
+              shadowStates=records.reduce((a,r)=>{const k=r.adaptive_shadow?.state??"NONE";a[k]=(a[k]??0)+1;return a;},{});
+            return {norm:records.map(norm).sort(),summary:{command,state:out.state,results:out.results?.review?.state,inventory,attempts:records.length,verified_min:records.length?Math.min(...records.map(r=>r.signals.verified)):null,verified_max:records.length?Math.max(...records.map(r=>r.signals.verified)):null,signals,shadowStates,captureCalls,assessCalls,auditIssues:out.audit010?.issues?.length??null,publication:!!out.publication,decisions:records.filter(r=>r.outcome.decision).length,release:out.release_authorized,errors:out.errors.map(e=>/^[A-Z0-9_]+$/.test(e)?e:"OTHER"),metrics:pass.metrics(),p50_ms:quant(timings,.5),p95_ms:quant(timings,.95),elapsed_ms:Math.round((performance.now()-t)*1000)/1000}};
+          }
+          async function prepare(){
+            const ids=["206758920","206772598","206635681","206635846"];
+            const pass=shadow.openExecutionPass(load,{command:"FULL TEST",resultReview}),vr=await pass.verifyConfiguredResults006();
+            const p=await pass.preflightReadinessHistory({contextSource:{...refs.pregame,selectedFixtureIds:ids,enrichmentSources:[refs.completion]}});
+            const base=[...pregame.upcoming_contexts,...page.upcoming_contexts];
+            const rows=p.fixtures.map(x=>{
+              const c=base.find(z=>z.fixture.id===x.fixture_id),f=c.fixture;
+              const info={fixture_id:f.id,sport:f.sport,before_kickoff:x.before_kickoff,cutoff:x.cutoff_utc,sides:x.sides.map(s=>({side:s.side,available:s.available_rows,verified:s.verified_rows.length,periods:s.verified_rows.filter(r=>r.periods_verified).length,full:s.verified_rows.filter(r=>r.final_verified).length})),failures:x.failures?.length??0};
+              if(f.sport!=="volleyball"||!x.before_kickoff)return info;
+              const chosen={home:[],away:[]};
+              for(const side of ["home","away"]){
+                const other=side==="home"?"away":"home",v=x.sides.find(s=>s.side===side);
+                for(const r of c.history[side].matches){
+                  const proof=v.verified_rows.find(z=>z.row_key==="provider:"+r.fixture_id);
+                  if(!proof||!proof.periods_verified||!proof.final_verified||r.opponent===f[other]||Date.parse(r.finished_at)>=Date.parse(f.kickoff_utc))continue;
+                  if(!Array.isArray(r.periods)||r.periods.length<3||r.periods.length>5||!r.periods.every(t=>Number.isSafeInteger(t.for)&&Number.isSafeInteger(t.against)&&t.for!==t.against))continue;
+                  const wins=r.periods.filter(t=>t.for>t.against).length,losses=r.periods.length-wins;
+                  if(Math.max(wins,losses)!==3)continue;
+                  chosen[side].push({id:String(r.fixture_id),wins,losses,source:r.source});
+                }
+              }
+              const ids=[...chosen.home,...chosen.away].map(r=>r.id);
+              if(new Set(ids).size!==ids.length)return {...info,training:{state:"DUPLICATE_REVIEW"}};
+              const summary=Object.fromEntries(Object.entries(chosen).map(([k,a])=>[k,{matches:a.length,wins:a.reduce((n,r)=>n+r.wins,0),losses:a.reduce((n,r)=>n+r.losses,0),ids:a.map(r=>r.id)}]));
+              const h=summary.home,a=summary.away,den=h.wins*a.losses+h.losses*a.wins;
+              const prob=den>0?h.wins*a.losses/den:null;
+              const digest=createHash("sha256").update(JSON.stringify(chosen)).digest("hex");
+              return {...info,training:{state:Number.isFinite(prob)&&prob>0&&prob<1?"PARAMETER_READY_SHADOW":"NOT_ESTIMATED",method:"LOG5_POOLED_SET_COUNTS_EXCLUDE_DIRECT_H2H",summary,home_probability:prob,source_digest_sha256:digest,calibrated:false,forecast:false}};
+            });
+            return {state:vr.review.state,completed_utc:p.completed_utc,physical_reads:p.physical_reads,fixtures:rows};
           }
           try{
             const pairs=[];
             for(const cmd of ["FULL TEST LIVE","LIVE NOW RAPIDO"]){
-              const b=await run(before,cmd),a=await run(after,cmd);
+              const b=await run(active,cmd),a=await run(technical,cmd);
               pairs.push({same:JSON.stringify(b.norm)===JSON.stringify(a.norm),before:b.summary,after:a.summary});
             }
-            const ok=pairs.every(p=>p.same&&p.after.sports.reduce((n,x)=>n+x.attempts,0)>0&&p.after.metrics.h24_trend_reuses>0&&!p.after.publication&&!p.after.decisions&&!p.after.release);
-            console.log(JSON.stringify({node:process.version,pairs,ok}));if(!ok)process.exitCode=1;
+            const c=await run(shadow,"FULL TEST LIVE"),prep=await prepare();
+            const ok=pairs.every(p=>p.same&&p.after.attempts===p.before.attempts&&p.after.attempts===p.after.inventory?.eligible&&p.after.attempts>0&&p.after.metrics.h24_trend_reuses>0&&!p.after.publication&&!p.after.decisions&&!p.after.release&&p.after.auditIssues===0);
+            const techSha=createHash("sha256").update(readFileSync("technical/integrations/live-minimal/v1.0/minimal.mjs")).digest("hex");
+            console.log(JSON.stringify({node:process.version,pairs,shadow:c.summary,prep,technical_sha256:techSha,ok}));
+            if(!ok)process.exitCode=1;
           }catch(e){console.log(JSON.stringify({node:process.version,pairs:[],ok:false,error:/^[A-Z0-9_]+$/.test(e.message)?e.message:"OTHER"}));process.exitCode=1;}
           '''
                   (root/'delta.mjs').write_text(script)
@@ -162,13 +221,13 @@ jobs:
                   result=subprocess.run(['node','delta.mjs'],cwd=d,env=env,stdout=subprocess.PIPE,stderr=subprocess.PIPE,timeout=100)
                   try:
                       j=json.loads(result.stdout);require(isinstance(j.get('pairs'),list) and re.fullmatch(r'v\d+\.\d+\.\d+',j['node']))
-                      print('006_REAL_TREND_DELTA '+json.dumps(j,separators=(',',':')),flush=True)
+                      print('006_SELECTIVE_ACCEPTANCE '+json.dumps(j,separators=(',',':')),flush=True)
                   except Exception:
-                      print('006_REAL_TREND_NO_VALID_MARKER',flush=True);raise RuntimeError('NATIVE_GATE')
+                      print('006_SELECTIVE_NO_VALID_MARKER',flush=True);raise RuntimeError('NATIVE_GATE')
                   require(result.returncode==0 and j['ok'] is True)
           try:
               main()
           except Exception:
-              print('006_REAL_TREND_GATE_HOLD',flush=True)
+              print('006_SELECTIVE_GATE_HOLD',flush=True)
               raise SystemExit(1)
           PY
