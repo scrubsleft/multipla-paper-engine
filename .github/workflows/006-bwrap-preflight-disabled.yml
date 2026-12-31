@@ -1,4 +1,13 @@
 name: "006 Bubblewrap preflight — disabled review only"
+# PLAN 006 — PAPER_ONLY / HOLD. DO NOT REMOVE false && WITHOUT SEPARATE AUTHORIZATION.
+# Single-run procedure (NOT AUTHORIZED BY THIS FILE):
+# 1. Review exact workflow and script blob SHA on public main.
+# 2. Independently authorize one secret-free manual preflight; never run TEST_ONLY or LIVE.
+# 3. In a separately reviewed commit, remove only the false && guard.
+# 4. Owner dispatches once on main with confirm=PAPER_ONLY_PREFLIGHT.
+# 5. Capture real run/job IDs, logs and exit status; restore disabled guard immediately.
+# 6. Any missing prerequisite, skipped job, or failed assertion => HOLD.
+# Current state: disabled; publication must not start any Action.
 on:
   workflow_dispatch:
     inputs:
