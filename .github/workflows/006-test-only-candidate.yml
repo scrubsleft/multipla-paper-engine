@@ -1,0 +1,58 @@
+name: "006 TEST_ONLY candidate (PAPER_ONLY)"
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type PAPER_ONLY_TEST_ONLY"
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: 006-test-only-candidate
+  cancel-in-progress: false
+jobs:
+  test_only:
+    if: >-
+      github.repository == 'scrubsleft/multipla-paper-engine' &&
+      github.event.repository.private == false &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.run_attempt == 1 &&
+      inputs.confirm == 'PAPER_ONLY_TEST_ONLY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      ACTIONS_STEP_DEBUG: "false"
+    steps:
+      - name: Checkout public harness only
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare Ubuntu Bubblewrap (preflight dependency)
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends bubblewrap
+          test "$(command -v bwrap)" = /usr/bin/bwrap
+          dpkg-query -W -f='${Status}' bubblewrap | grep -Fxq 'install ok installed'
+          /usr/bin/bwrap --version
+      - name: Verify and stage pinned private blobs
+        id: fetch
+        env:
+          PAPER_DATA_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
+        shell: bash
+        run: bash .github/plan006/fetch.sh
+      - name: Isolated Node synthetic tests (not integrated E2E)
+        env:
+          STAGE: ${{ steps.fetch.outputs.stage }}
+        shell: bash
+        run: bash .github/plan006/isolate.sh
+      - name: Cleanup private stage
+        if: always()
+        env:
+          STAGE: ${{ steps.fetch.outputs.stage }}
+        run: |
+          if [[ "$STAGE" == /tmp/006-source.* && -d "$STAGE" ]]; then sudo -n rm -rf -- "$STAGE"; fi
