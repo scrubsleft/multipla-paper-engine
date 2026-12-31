@@ -1,0 +1,95 @@
+name: "006 Network Isolation Preflight (PAPER_ONLY)"
+"on":
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type PAPER_ONLY"
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: 006-network-isolation-preflight
+  cancel-in-progress: false
+jobs:
+  isolate:
+    if: >-
+      github.repository == 'scrubsleft/multipla-paper-engine' &&
+      github.event.repository.private == false &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.run_attempt == 1 &&
+      inputs.confirm == 'PAPER_ONLY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check namespace and unprivileged Node
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          ulimit -c 0
+          for cmd in sudo unshare ip setpriv node mktemp timeout; do command -v "$cmd" >/dev/null; done
+          dir="$(mktemp -d "${RUNNER_TEMP}/preflight-006.XXXXXXXX")"
+          trap 'rm -rf -- "$dir"' EXIT
+          cat > "$dir/probe.mjs" <<'JS'
+          import assert from 'node:assert/strict';
+          import {execFileSync,spawnSync} from 'node:child_process';
+          import {readFileSync,mkdtempSync,rmSync} from 'node:fs';
+          import {tmpdir} from 'node:os';
+          import {join} from 'node:path';
+          import net from 'node:net';
+          assert.equal(process.getuid(),65534);
+          assert.equal(process.getgid(),65534);
+          for(const k of ['GITHUB_TOKEN','GH_TOKEN','PAPER_DATA_TOKEN','MOVIODDS_API_KEY'])assert.equal(process.env[k],undefined);
+          const status=readFileSync('/proc/self/status','utf8');
+          assert.match(status,/^CapEff:\s*0+$/m);
+          assert.match(status,/^NoNewPrivs:\s*1$/m);
+          const ip=(...a)=>JSON.parse(execFileSync('ip',['-j',...a],{encoding:'utf8'}));
+          const links=ip('link','show');
+          assert.deepEqual(links.map(x=>x.ifname),['lo']);
+          assert.ok(links[0].flags.includes('UP'));
+          for(const f of ['-4','-6'])assert.deepEqual(ip(f,'route','show','table','main'),[]);
+          const connect=(host,port)=>new Promise(resolve=>{
+            const s=net.createConnection({host,port});let done=false;
+            const finish=x=>{if(done)return;done=true;s.destroy();resolve(x)};
+            s.setTimeout(1500);
+            s.once('connect',()=>finish('CONNECTED'));
+            s.once('error',e=>finish(e.code??'ERROR'));
+            s.once('timeout',()=>finish('TIMEOUT'));
+          });
+          for(const host of ['192.0.2.1','2001:db8::1']){
+            const result=await connect(host,443);
+            assert.ok(['ENETUNREACH','EHOSTUNREACH'].includes(result),host+': '+result);
+          }
+          async function local(path){
+            const srv=net.createServer(s=>s.end('OK'));
+            await new Promise((ok,bad)=>{srv.once('error',bad);path?srv.listen(path,ok):srv.listen(0,'127.0.0.1',ok)});
+            try{
+              const addr=srv.address();
+              const data=await new Promise((ok,bad)=>{
+                const s=typeof addr==='string'?net.createConnection(addr):net.createConnection({host:'127.0.0.1',port:addr.port});
+                let result='';s.setTimeout(1500);
+                s.on('data',b=>result+=b.toString());
+                s.once('end',()=>ok(result));s.once('error',bad);
+                s.once('timeout',()=>{s.destroy();bad(Error('LOCAL_TIMEOUT'))});
+              });
+              assert.equal(data,'OK');
+            }finally{await new Promise(ok=>srv.close(ok))}
+          }
+          await local(null);
+          const d=mkdtempSync(join(tmpdir(),'006-ipc-'));
+          try{await local(join(d,'local.sock'))}finally{rmSync(d,{recursive:true,force:true})}
+          const change=spawnSync('ip',['link','set','lo','down'],{timeout:2000});
+          assert.notEqual(change.status,0,'network admin permitted');
+          const escape=spawnSync('unshare',['--net','true'],{timeout:2000});
+          assert.notEqual(escape.status,0,'new network namespace permitted');
+          console.log('PASS: unprivileged Node, IPv4/IPv6 deny-all, local TCP/Unix, no network admin');
+          JS
+          chmod 755 "$dir"
+          chmod 644 "$dir/probe.mjs"
+          sudo -n unshare --net -- bash -euo pipefail -c '
+            ip link set lo up
+            exec timeout 90s setpriv --reuid 65534 --regid 65534 --clear-groups --bounding-set=-all --no-new-privs env -i PATH=/usr/local/bin:/usr/bin:/bin HOME=/tmp TMPDIR=/tmp node "$1"
+          ' _ "$dir/probe.mjs"
