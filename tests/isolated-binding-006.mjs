@@ -8,7 +8,7 @@ import http from 'node:http';
 import https from 'node:https';
 import dns from 'node:dns';
 const oid=s=>typeof s==='string'&&/^[a-f0-9]{40}$/.test(s);
-const hash=b=>createHash('sha1').update('blob '+b.length+'\\0').update(b).digest('hex');
+const hash=b=>createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex');
 const no=()=>{throw Error('E2E_NETWORK_DENIED')};
 export function denyExternalNetwork(){
  const saved={fetch:globalThis.fetch,WebSocket:globalThis.WebSocket,connect:net.connect,createConnection:net.createConnection,
@@ -27,7 +27,7 @@ export function isolatedGit({head='a'.repeat(40)}={}){
  assert.ok(oid(head));
  const blobs=new Map(),files=new Map(),commits=new Map(),refs=new Map([['engine-006',head],['main',head]]);
  const writes=[];
- const bytes=x=>Buffer.from(JSON.stringify(x,null,2)+'\\n');
+ const bytes=x=>Buffer.from(JSON.stringify(x,null,2)+'\n');
  const receipt=(kind,id,record,{branch='engine-006',expectedHead}={})=>{
    assert.ok(['claims','receipts'].includes(kind)&&/^[a-f0-9]{32}$/.test(id));
    const path='ops/engine-006/'+kind+'/'+id+'.json';
