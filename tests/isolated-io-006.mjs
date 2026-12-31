@@ -20,7 +20,7 @@ export function createTestNamespace(){
   history.push({method:req.method,path});
   if(req.method==='GET'&&path==='/health')return json(res,200,{namespace,mode:'PAPER_ONLY'});
   if(req.method==='GET'&&path.startsWith('/records/')){
-    const key=path.slice('/records/'.length);
+    const key=path;
     return records.has(key)?json(res,200,records.get(key)):json(res,404,{error:'NOT_FOUND'});
   }
   if(req.method==='PUT'&&/^\/records\/(claims|receipts)\/[a-f0-9]{32}$/.test(path)){
