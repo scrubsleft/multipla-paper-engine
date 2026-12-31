@@ -53,6 +53,7 @@ jobs:
           EVENT_SCHEDULE: ${{ github.event.schedule }}
           # Switch to render only in the same revision that removes the capture cron.
           H24_TIMER: 'render'
+          H24_CONTEXT_REF: '7f3b6f1346e953427dfca493843467e7c885f57c'
           EXPECTED_SLOT_UTC: ${{ inputs.expected_slot_utc }}
           MANUAL_STAGE: ${{ inputs.stage }}
           MANUAL_CONFIRM: ${{ inputs.confirm }}
@@ -207,13 +208,16 @@ jobs:
                           'integrations/snapshot-context-light/v1.0/context-light.mjs':'d33e97d76be6123e93c82839dddd34207e07893a0d9075d65dd21d81b09c09e7',
                           'integrations/snapshot-context-light/v1.1/adaptive-context.mjs':'4d1ab311d654de5d684d6a30cc3828a9b7a1fa7590201c5137c2f77685eb2809',
                           'integrations/snapshot-context-light/v1.1/schedule-core.mjs':'77ea913a7b9f5547b532494d1ad8fb192364788066e726209ba3baf78a0e08a3',
-                          'integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs':'5282b74c5efcbb7707f682da1390280a3ce872913870e9461f98731ebf60b224',
+                          'integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs':'377d9ef17adca3c97c595de252651c00f774c5aa8ce9ed7f9359084b58c21438',
                       }
                       for path,digest in pins.items():
                           target=pathlib.Path(d,path)
                           if not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest()!=digest:
                               source_ref=tracker_ref006 if path in ('integrations/moviodds-fast/worker-v3.1.mjs','integrations/live-minimal/v1.0/minimal.mjs') else (soccer_stats_ref if path=='integrations/snapshot-context-light/v1.1/schedule-core.mjs' else 'd0be4bafdfab20f2697298a288d0688e485dae0a')
-                              pinned_file(path,path,source_ref,digest)
+                              if path.endswith('/scheduled-context-h24.mjs'):
+                                  pinned_file(path,path.replace('-h24.mjs','-online-006.mjs'),e['H24_CONTEXT_REF'],digest)
+                              else:
+                                  pinned_file(path,path,source_ref,digest)
                       env006={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8'}
                       check=subprocess.run(['node','--check','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs'],cwd=d,env=env006,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
                       need(check.returncode==0,'SCOPE006_SYNTAX')
@@ -227,6 +231,13 @@ jobs:
                   if stage=='verify' and event=='push':
                       release_event=json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes())
                       release_head=release_event.get('head_commit') or {}
+                      if release_head.get('message','').strip()=='Test H24 integration':
+                          need(release_event.get('before')=='9933523a72f68d2c892e816e5494bfcd1c64a9cc' and release_event.get('after')==release_head.get('id')==e['GITHUB_SHA'] and not release_event.get('forced') and not release_event.get('created') and len(release_event.get('commits',[]))==1,'SCOPE006_RELEASE_HEAD_HOLD')
+                          load006(False)
+                          probe_env={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8','PAPER_DATA_TOKEN':token,'H24_CONTEXT_REF':e['H24_CONTEXT_REF']}
+                          checked=subprocess.run(['node','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs','--verify-extra'],cwd=d,env=probe_env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=30)
+                          need(checked.returncode==0,'SCOPE006_IMPORT_HOLD')
+                          return 0
                       if release_head.get('message','').strip()=='006: pin Tracker REF_V2 worker and reader for H24':
                           need(release_event.get('before')=='7e7ea51f60accb3f07159647a4974d3dc59f7e51' and release_event.get('after')==release_head.get('id')==e['GITHUB_SHA'] and not release_event.get('forced'),'SCOPE006_RELEASE_HEAD_HOLD')
                           load006(False)
