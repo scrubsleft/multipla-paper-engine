@@ -65,7 +65,7 @@ for(const [path,expected] of Object.entries(manifest.files)){
 }
 const mountInfo=readFileSync('/proc/self/mountinfo','utf8');
 assert.ok(mountInfo.includes(' /source '),'SOURCE_MOUNT_MISSING');
-assert.ok(mountInfo.includes(' /harness '),'HARNESS_MOUNT_MISSING');
+assert.ok(mountInfo.includes(' /harness/probe.mjs '),'HARNESS_MOUNT_MISSING');
 assert.throws(()=>readFileSync('/home/runner/.git-credentials'),'HOST_HOME_VISIBLE');
 assert.ok(!readFileSync('/proc/1/environ').includes(Buffer.from('PAPER_DATA_TOKEN=')),'SECRET_LEAK');
 console.log('PASS: isolated Node network and byte integrity; no integrated E2E claim');
