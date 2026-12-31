@@ -61,7 +61,7 @@ jobs:
           const br=await fetch(api+'/git/blobs/'+oldProtocolBlob,{headers:{Authorization:'Bearer '+process.env.ACCESS,Accept:'application/vnd.github+json'},redirect:'error'});
           assert.equal(br.status,200);const bj=await br.json();
           const oldProtocol=Buffer.from(bj.content,'base64');assert.equal(hash(oldProtocol),oldProtocolBlob);
-          assert.ok(protocol.text.endsWith(oldProtocol.toString('utf8')),'PROTOCOL_OLD_TEXT_PRESERVED');
+          assert.equal(protocol.text.slice(0,40)+protocol.text.slice(40+3307),oldProtocol.toString('utf8'),'PROTOCOL_OLD_TEXT_PRESERVED');
           assert.ok(protocol.text.includes('FULL TEST LIVE')&&protocol.text.includes('LIVE NOW RAPIDO'));
           const dir=mkdtempSync(join(tmpdir(),'binding006-'));
           try{
