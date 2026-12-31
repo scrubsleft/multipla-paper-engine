@@ -6,15 +6,20 @@ for cmd in sudo unshare bwrap ip node timeout setpriv; do command -v "$cmd" >/de
 # No checkout, no repository secrets, no private source, no remote access.
 # Parent establishes net namespace and loopback; bwrap creates user/mount/pid namespace.
 # Runtime assertions are required: static review does NOT certify runner isolation.
-exec sudo -n env -i PATH=/usr/bin:/bin timeout 90s unshare --net -- bash -euo pipefail -c '
+# On GitHub hosted runners, /usr/bin/node can be a symlink into /opt/hostedtoolcache.
+# Resolve its executable before entering the mount namespace; bind only that file.
+NODE_BIN="$(readlink -f "$(command -v node)")"
+[[ -f "$NODE_BIN" && -x "$NODE_BIN" && "$NODE_BIN" = /* ]] || { echo "HOLD: unresolved Node executable"; exit 70; }
+exec sudo -n env -i PATH=/usr/bin:/bin NODE_BIN="$NODE_BIN" timeout 90s unshare --net -- bash -euo pipefail -c '
  ip link set lo up
  # NoNewPrivs must be inherited by Node; fail closed if setpriv is unavailable.
  exec /usr/bin/setpriv --no-new-privs /usr/bin/bwrap --unshare-all --share-net --new-session --die-with-parent --cap-drop ALL \
    --uid 65534 --gid 65534 --clearenv \
    --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind-try /lib64 /lib64 --ro-bind-try /bin /bin \
-   --proc /proc --dev /dev --tmpfs /tmp \
+   --proc /proc --dev /dev --tmpfs /tmp \\
+   --ro-bind "$NODE_BIN" /preflight-node \\
    --setenv PATH /usr/bin:/bin --setenv HOME /tmp --setenv TMPDIR /tmp \
-   --chdir /tmp /usr/bin/node --input-type=module -e '\''
+   --chdir /tmp /preflight-node --input-type=module -e '\''
 import assert from "node:assert/strict";
 import {readFileSync, mkdtempSync, rmSync} from "node:fs";
 import {execFileSync,spawnSync} from "node:child_process";
