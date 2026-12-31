@@ -1,0 +1,56 @@
+name: "006 candidate consumer TEST_ONLY (PAPER_ONLY)"
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: "Type PAPER_ONLY_CANDIDATE_CONSUMER_TEST_ONLY"
+        required: true
+        type: string
+permissions: {}
+concurrency:
+  group: 006-candidate-consumer-test-only
+  cancel-in-progress: false
+jobs:
+  candidate_consumer_test_only:
+    if: >-
+      github.repository == 'scrubsleft/multipla-paper-engine' &&
+      github.event.repository.private == false &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.run_attempt == 1 &&
+      inputs.confirm == 'PAPER_ONLY_CANDIDATE_CONSUMER_TEST_ONLY'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    env:
+      ACTIONS_STEP_DEBUG: "false"
+    steps:
+      - name: Checkout public TEST_ONLY harness
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare Bubblewrap
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends bubblewrap
+          test "$(command -v bwrap)" = /usr/bin/bwrap
+      - name: Fetch immutable candidate blobs
+        id: fetch
+        shell: bash
+        env:
+          PAPER_DATA_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
+        run: bash .github/plan006-candidate-consumer/fetch.sh
+      - name: Isolated candidate consumer negative and ESM checks
+        shell: bash
+        env:
+          STAGE: ${{ steps.fetch.outputs.stage }}
+        run: bash .github/plan006-candidate-consumer/isolate.sh
+      - name: Cleanup private stage
+        if: always()
+        env:
+          STAGE: ${{ steps.fetch.outputs.stage }}
+        run: |
+          if [[ "$STAGE" == /tmp/006-candidate-source.* && -d "$STAGE" ]]; then sudo -n rm -rf -- "$STAGE"; fi
