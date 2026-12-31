@@ -31,7 +31,7 @@ jobs:
           umask 077
           ulimit -c 0
           for cmd in sudo unshare ip setpriv node mktemp timeout; do command -v "$cmd" >/dev/null; done
-          dir="$(mktemp -d "${RUNNER_TEMP}/preflight-006.XXXXXXXX")"
+          dir="$(mktemp -d /tmp/preflight-006.XXXXXXXX)"
           trap 'rm -rf -- "$dir"' EXIT
           cat > "$dir/probe.mjs" <<'JS'
           import assert from 'node:assert/strict';
