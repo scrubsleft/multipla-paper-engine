@@ -1,0 +1,50 @@
+name: Signals18 candidate audit 006
+on:
+  push:
+    branches: [foreground-006]
+permissions: {}
+jobs:
+  audit:
+    if: >-
+      github.repository == 'scrubsleft/multipla-paper-engine' &&
+      github.actor == github.repository_owner &&
+      github.event.repository.private == false &&
+      startsWith(github.event.head_commit.message, 'Audit18 ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Native Node private candidate syntax and isolated projection
+        env:
+          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+          import {tmpdir} from 'node:os';
+          import {join} from 'node:path';
+          import {execFileSync} from 'node:child_process';
+          const ref='5e195b0ac33f199d8dfaddb8c2ea7028b35d7aaf',path='ops/engine-006/bootstrap.mjs';
+          if(!process.env.ACCESS||process.env.RUNNER_DEBUG==='1')throw Error('SECRET_OR_DEBUG_HOLD');
+          const r=await fetch('https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/'+path+'?ref='+ref,{headers:{Authorization:'Bearer '+process.env.ACCESS,Accept:'application/vnd.github+json'},redirect:'error',signal:AbortSignal.timeout(20000)});
+          if(!r.ok)throw Error('SOURCE_HOLD');
+          const j=await r.json(),b=Buffer.from(j.content,'base64');
+          assert.equal(j.path,path);assert.equal(j.size,b.length);
+          assert.equal(createHash('sha1').update('blob '+b.length+'\0').update(b).digest('hex'),j.sha);
+          const s=b.toString('utf8');
+          assert.ok(s.includes('signals:hist,signals18:signals18View'));
+          assert.ok(s.includes('a.outcome?.readiness?.dimensions??a.stageA?.dimensions'));
+          const dir=mkdtempSync(join(tmpdir(),'signals18-'));
+          try{writeFileSync(join(dir,'candidate.mjs'),b);execFileSync(process.execPath,['--check',join(dir,'candidate.mjs')],{stdio:'ignore',timeout:15000});}finally{rmSync(dir,{recursive:true,force:true})}
+          const make=a=>a.map(x=>({fixture_id:x.fixture_id,market_key:x.market_key,selection_id:x.selection_id,dimensions:x.outcome?.readiness?.dimensions??x.stageA?.dimensions??null}));
+          const dims=Object.fromEntries(Array.from({length:18},(_,i)=>['signal_'+(i+1),{state:i%2?'MISSING':'VERIFIED',note:'source '+i}]));
+          const fixture={fixture_id:'1',market_key:'winner',selection_id:'home',outcome:{readiness:{dimensions:dims}},stageA:{dimensions:{other:1}}};
+          const view=make([fixture]);assert.deepEqual(view[0].dimensions,dims);assert.equal(Object.keys(view[0].dimensions).length,18);
+          assert.deepEqual(make([{...fixture,outcome:{},stageA:{dimensions:dims}}])[0].dimensions,dims);
+          assert.equal(make([{...fixture,outcome:{},stageA:{}}])[0].dimensions,null);
+          assert.ok(Buffer.byteLength(JSON.stringify(view))<200000);
+          console.log('PASS candidate Git blob, Node syntax, 18 dimensions, fallback, missing, size; NO RUNTIME PROMOTION');
+          JS
