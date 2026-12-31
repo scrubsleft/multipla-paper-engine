@@ -9,6 +9,9 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 4
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - name: Native Node offline deny-network and immutable records
         shell: bash
         run: |
