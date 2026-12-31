@@ -1,0 +1,14 @@
+{
+  "repository": "scrubsleft/multipla-paper-data",
+  "commit": "74742d8ff48cd018a4d3fe8425349659c6d3a888",
+  "files": {
+    "integrations/live-minimal/v1.0/minimal.mjs": "d5f917850431c13a39180803d9cbd4ceaf8deeff",
+    "integrations/live-minimal/v1.0/optional-context-006.test.mjs": "e116093684787a060eeadb7fdf9aff59640cd217",
+    "integrations/live-rapid-priority/v1.0/priority-rapid.mjs": "d3dbd48e2f8d5e7a416d7758c29f4c766ba95679",
+    "integrations/live-analysis-quality/v1.0/analysis-quality.mjs": "921897c0b7ed049ca7d86bc4ed3ab39725dfc377",
+    "integrations/snapshot-context-light/v1.0/context-light.mjs": "33bf941f440bcd7f9df299d8fe9c80332d864f43",
+    "integrations/live-decision-lock/v1.0/decision-lock.mjs": "3962c990df7ba477bc509b64c4277aa6867a1156",
+    "integrations/live-audit-010/controls.mjs": "913cebb42cd5a85b6c9be7602e0d0a5ff838eba3",
+    "integrations/live-fast-check/checks.mjs": "0676bbd6762affa90f02b61e95bcc6e50ddc971f"
+  }
+}
