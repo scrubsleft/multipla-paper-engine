@@ -46,7 +46,7 @@ jobs:
               redirect:"error",signal:AbortSignal.timeout(20000)});
             if(!r.ok)throw Error();
             const file=Buffer.from(await r.arrayBuffer());
-            if(createHash("sha256").update(file).digest("hex")!=="f45400ea930c823a43930c64c11b69f02b9eb08d6c721ebfb4830a0ae4306a98")throw Error();
+            if(createHash("sha256").update(file).digest("hex")!=="b8b062ed84ce6d1340ce942d7311fb2cb634c2b274fe3f17eff62d66b4929deb")throw Error();
             writeFileSync(dir+"/test.mjs",file,{flag:"wx",mode:0o600});
             execFileSync(process.execPath,["test.mjs"],{cwd:dir,stdio:"ignore",timeout:555000,
               env:{HOME:dir,TMPDIR:dir,GITHUB_TOKEN:e.ACCESS,ID:id,BEFORE:event.before,
