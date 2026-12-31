@@ -1,0 +1,68 @@
+name: Binding 006 verifiedSources integration
+on:
+  push:
+    branches: [audit-binding-006-20261231]
+permissions: {}
+jobs:
+  audit:
+    if: github.repository == 'scrubsleft/multipla-paper-engine' && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Node native launcher and authentic receipt reader isolated test
+        env:
+          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          ulimit -c 0
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {mkdtempSync,mkdirSync,writeFileSync,rmSync} from 'node:fs';
+          import {tmpdir} from 'node:os';
+          import {join} from 'node:path';
+          import {pathToFileURL} from 'node:url';
+          const api='https://api.github.com/repos/scrubsleft/multipla-paper-data';
+          const ref='71bfe5a17370d12660a5b145e408bfda85cd0da3';
+          assert.ok(process.env.ACCESS&&process.env.RUNNER_DEBUG!=='1');
+          const hash=b=>createHash('sha1').update('blob '+b.length+String.fromCharCode(0)).update(b).digest('hex');
+          const sha256=b=>createHash('sha256').update(b).digest('hex');
+          async function get(path,revision=ref){
+            const r=await fetch(api+'/contents/'+path+'?ref='+revision,{headers:{Authorization:'Bearer '+process.env.ACCESS,Accept:'application/vnd.github+json'},redirect:'error',signal:AbortSignal.timeout(20000)});
+            assert.equal(r.status,200,'FETCH');const j=await r.json();assert.equal(j.path,path);
+            const bytes=Buffer.from(j.content,'base64');assert.equal(bytes.length,j.size);assert.equal(hash(bytes),j.sha);
+            return {sha:j.sha,content:bytes.toString('utf8'),bytes};
+          }
+          const dir=mkdtempSync(join(tmpdir(),'binding-integrated-'));
+          try{
+            const launcher=await get('integrations/live-minimal/v1.0/launch-006.mjs');
+            const github=await get('integrations/live-minimal/v1.0/github-006.mjs');
+            writeFileSync(join(dir,'launch-006.mjs'),launcher.bytes,{mode:0o600});
+            writeFileSync(join(dir,'github-006.mjs'),github.bytes,{mode:0o600});
+            const {verifiedSources}=await import(pathToFileURL(join(dir,'launch-006.mjs')).href);
+            const adapter={loadFile:async({ref:revision,path,blob})=>{
+              const f=await get(path,revision);if(blob!=null&&f.sha!==blob)throw Error('GITHUB_006_FILE_BINDING');return f;
+            }};
+            for(const command of ['LIVE NOW RAPIDO','FULL TEST LIVE']){
+              const files=await verifiedSources(adapter,ref,command);
+              assert.equal(files.length,12);assert.equal(new Set(files.map(x=>x.path)).size,12);
+              assert.ok(files.every(x=>typeof x.content==='string'&&x.content.length>0));
+              console.log('PASS '+command+' actual verifiedSources 12/12 immutable modules');
+            }
+            const wrong={...adapter,loadFile:async q=>q.path==='protocol/ACTIVE_LIVE_MULTISPORT.md'?{sha:'9465d1fecf2c7b5a3ea568a60dc86b9c0fe93cb1',content:'invalid'}:adapter.loadFile(q)};
+            for(const command of ['LIVE NOW RAPIDO','FULL TEST LIVE']){
+              await assert.rejects(verifiedSources(wrong,ref,command),/LAUNCH_006_PROTOCOL/);
+              console.log('PASS '+command+' corrupted protocol negative');
+            }
+            const ids=['1acbec3f319166b6f6e2ea36cf00b418','8ab0c1c355865d2f8a5e45f1bab4702b','e7ecf636cb8c7df6ddb7ef46d82a36cd','279191a475e7efb991fbb1be5ce5dd9e','55e437f9880e6573b31bd271f6a2dfee'];
+            for(const id of ids){
+              const j=JSON.parse((await get('ops/engine-006/receipts/'+id+'.json','engine-006')).content);
+              assert.equal(j.mode,'PAPER_ONLY');assert.equal(j.stake_real,0);assert.ok(['LIVE NOW RAPIDO','FULL TEST LIVE'].includes(j.command));
+              assert.ok(j.dimensions&&Object.keys(j.dimensions).length>0);
+              for(const fixture of Object.values(j.dimensions))assert.equal(Object.keys(fixture.signals).length,18);
+            }
+            console.log('PASS 5 authentic LIVE receipts original dimensions and PAPER_ONLY; NO LIVE EXECUTION; NO PROMOTION');
+          }finally{rmSync(dir,{recursive:true,force:true})}
+          JS
