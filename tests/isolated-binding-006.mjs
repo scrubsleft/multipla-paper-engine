@@ -77,7 +77,7 @@ export function selfTest(){
    assert.equal(b.status,201);
    assert.deepEqual(JSON.parse(db.read('receipts',id).bytes.toString()),terminal);
    assert.equal(db.receipt('receipts',id,terminal,{expectedHead:b.commit}).status,422);
-   assert.equal(db.move({expected:head,sha:b.commit}).status,409);
+   assert.equal(db.move({expected:head,sha:b.commit}).status,422);\n   assert.equal(db.move({branch:'engine-006',expected:head,sha:b.commit}).status,409);
    const replay=replayTransport({fixtures:[{key:'source://fixture',published_utc:'2026-12-31T12:00:00Z',cutoff:'2026-12-31T12:01:00Z',response:{status:200}}]});
    return replay('source://fixture').then(x=>{assert.equal(x.status,200);return 'PASS isolated deny-network, create-only, stale lease, readback, replay'});
  }finally{restore()}
