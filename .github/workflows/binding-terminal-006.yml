@@ -1,0 +1,88 @@
+name: Binding 006 terminal bootstrap isolated
+on:
+  push:
+    branches: [audit-binding-006-20261231]
+permissions: {}
+jobs:
+  audit:
+    if: github.repository == 'scrubsleft/multipla-paper-engine' && github.event.repository.private == false && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Node native terminal claim and receipt simulation
+        env:
+          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          node --input-type=module <<'JS'
+          import assert from 'node:assert/strict';
+          import {createHash} from 'node:crypto';
+          import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+          import {tmpdir} from 'node:os';
+          import {join} from 'node:path';
+          import {spawnSync} from 'node:child_process';
+          const ref='71bfe5a17370d12660a5b145e408bfda85cd0da3';
+          const repo='https://api.github.com/repos/scrubsleft/multipla-paper-data';
+          assert.ok(process.env.ACCESS&&process.env.RUNNER_DEBUG!=='1');
+          const h=b=>createHash('sha1').update('blob '+b.length+String.fromCharCode(0)).update(b).digest('hex');
+          async function get(path){
+            const r=await fetch(repo+'/contents/'+path+'?ref='+ref,{headers:{Authorization:'Bearer '+process.env.ACCESS,Accept:'application/vnd.github+json'},redirect:'error'});
+            assert.equal(r.status,200);const j=await r.json();const b=Buffer.from(j.content,'base64');assert.equal(h(b),j.sha);return b;
+          }
+          const bootstrap=await get('ops/engine-006/bootstrap.mjs');
+          const launcher=await get('integrations/live-minimal/v1.0/launch-006.mjs');
+          const dir=mkdtempSync(join(tmpdir(),'terminal006-'));
+          try{
+            writeFileSync(join(dir,'bootstrap.mjs'),bootstrap,{mode:0o600});
+            writeFileSync(join(dir,'launch-006.mjs'),"export async function launch006(){return {state:'SCREENED',session:'synthetic',head:'synthetic',src:null,results:{review:{state:'PREPARED_NOT_ACTIVE'}},publication:[{}],online:{},dimensions:{fixture:{signals:Object.fromEntries(Array.from({length:18},(_,i)=>['s'+i,{state:'MISSING'}]))}},audit010:{issues:[],counts:{}},errors:[],failures:[],rows:[],log:[],boards:[],metrics:{},timeline:[],writes:[{verified:true}]}};}",{mode:0o600});
+            const fake=join(dir,'preload.mjs');
+            writeFileSync(fake,`
+              import {createHash} from 'node:crypto';
+              const h=b=>createHash('sha1').update('blob '+b.length+String.fromCharCode(0)).update(b).digest('hex');
+              const sha=s=>createHash('sha256').update(s).digest('hex');
+              const base='https://api.github.com/repos/scrubsleft/multipla-paper-data';
+              const parent='a'.repeat(40),requestCommit='b'.repeat(40),claimCommit='c'.repeat(40),receiptCommit='d'.repeat(40);
+              const id=process.env.ID;let head=requestCommit,claim=null,receipt=null;
+              const request={id,mode:'PAPER_ONLY',command:process.env.COMMAND,parent,engine_parent:process.env.BEFORE};
+              const reqBytes=Buffer.from(JSON.stringify(request)+'\\n');
+              const fileBytes=new Map([['ops/engine-006/request.json',reqBytes]]);
+              const integrities=Object.entries(JSON.parse(process.env.INTEGRITY));
+              const responses=(data,status=200)=>({ok:status===200,status,json:async()=>data});
+              globalThis.fetch=async (url,options={})=>{
+                const path=String(url).slice(base.length);
+                if(path==='')return responses({private:true,full_name:'scrubsleft/multipla-paper-data',default_branch:'main'});
+                if(path==='/git/ref/heads/engine-006')return responses({object:{sha:head}});
+                if(path==='/git/commits/'+requestCommit)return responses({sha:requestCommit,parents:[{sha:parent}],committer:{date:new Date().toISOString()}});
+                if(path.startsWith('/contents/')){
+                  const p=decodeURIComponent(path.slice('/contents/'.length).split('?')[0]);
+                  if(options.method==='PUT'){
+                    const body=JSON.parse(options.body),bytes=Buffer.from(body.content,'base64');
+                    if(fileBytes.has(p))return responses({},422);
+                    fileBytes.set(p,bytes);
+                    if(p.includes('/claims/')){claim=JSON.parse(bytes.toString());head=claimCommit;return responses({commit:{sha:claimCommit,parents:[{sha:requestCommit}]}})}
+                    if(p.includes('/receipts/')){receipt=JSON.parse(bytes.toString());head=receiptCommit;return responses({commit:{sha:receiptCommit,parents:[{sha:claimCommit}]}})}
+                    return responses({},422);
+                  }
+                  let bytes=fileBytes.get(p);
+                  if(!bytes&&p.startsWith('integrations/live-minimal/v1.0/'))bytes=Buffer.from('export const synthetic=true;');
+                  if(!bytes)return responses({},404);
+                  return responses({type:'file',path:p,encoding:'base64',size:bytes.length,sha:h(bytes),content:bytes.toString('base64')});
+                }
+                return responses({},404);
+              };
+              process.on('exit',()=>{
+                if(!claim||!receipt)throw Error('MISSING_TERMINAL_RECORD');
+                if(receipt.id!==id||receipt.mode!=='PAPER_ONLY'||receipt.stake_real!==0||receipt.stage!=='FINISH'||receipt.technical!==true)throw Error('INVALID_RECEIPT');
+                if(Object.keys(receipt.dimensions.fixture.signals).length!==18)throw Error('DIMENSIONS_LOST');
+                console.log('PASS TERMINAL '+process.env.COMMAND+' claim and receipt simulation');
+              });
+            `,{mode:0o600});
+            for(const command of ['FULL TEST LIVE','LIVE NOW RAPIDO']){
+              const env={...process.env,ID:'0123456789abcdef0123456789abcdef',BEFORE:'e'.repeat(40),AFTER:'f'.repeat(40),RUN:'123456789',STAMP:String(Date.now()),COMMAND:command,INTEGRITY:'[]'};
+              const p=spawnSync(process.execPath,['--import',fake,'bootstrap.mjs'],{cwd:dir,env,encoding:'utf8',timeout:30000});
+              assert.equal(p.status,0,command+' '+p.stderr.slice(-400));
+            }
+          }finally{rmSync(dir,{recursive:true,force:true})}
+          JS
