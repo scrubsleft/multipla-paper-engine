@@ -2,12 +2,14 @@
 set -Eeuo pipefail
 umask 077
 ulimit -c 0
-for cmd in sudo unshare bwrap ip node timeout; do command -v "$cmd" >/dev/null || { echo "HOLD: prerequisite missing: $cmd"; exit 70; }; done
+for cmd in sudo unshare bwrap ip node timeout setpriv; do command -v "$cmd" >/dev/null || { echo "HOLD: prerequisite missing: $cmd"; exit 70; }; done
 # No checkout, no repository secrets, no private source, no remote access.
 # Parent establishes net namespace and loopback; bwrap creates user/mount/pid namespace.
+# Runtime assertions are required: static review does NOT certify runner isolation.
 exec sudo -n env -i PATH=/usr/bin:/bin timeout 90s unshare --net -- bash -euo pipefail -c '
  ip link set lo up
- exec /usr/bin/bwrap --unshare-all --share-net --new-session --die-with-parent --cap-drop ALL \
+ # NoNewPrivs must be inherited by Node; fail closed if setpriv is unavailable.
+ exec /usr/bin/setpriv --no-new-privs /usr/bin/bwrap --unshare-all --share-net --new-session --die-with-parent --cap-drop ALL \
    --uid 65534 --gid 65534 --clearenv \
    --ro-bind /usr /usr --ro-bind /lib /lib --ro-bind-try /lib64 /lib64 --ro-bind-try /bin /bin \
    --proc /proc --dev /dev --tmpfs /tmp \
@@ -32,6 +34,7 @@ for(const host of ["192.0.2.1","2001:db8::1"]){const result=await new Promise(ok
 assert.notEqual(spawnSync("ip",["link","set","lo","down"],{timeout:2000}).status,0);
 assert.notEqual(spawnSync("unshare",["--net","true"],{timeout:2000}).status,0);
 assert.throws(()=>readFileSync("/home/runner/.config/gh/hosts.yml"));
+assert.throws(()=>readFileSync("/home/runner/work/_temp/_github_workflow/event.json"));
 console.log("PASS: bwrap sandbox preflight without secrets or private data");
 '\''
 '
