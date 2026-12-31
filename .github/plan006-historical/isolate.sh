@@ -13,6 +13,9 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 cp -- "$BASE/probe.mjs" "$BASE/manifest.json" "$HARNESS/"
 chmod 0444 "$HARNESS"/*
+# Allow uid 65534 to traverse the host bind source; files remain read-only.
+chmod 0755 "$HARNESS"
+[[ -d "$HARNESS" && -x "$HARNESS" && ! -L "$HARNESS" ]] || { echo "HOLD: HARNESS_TRAVERSAL" >&2; exit 61; }
 for cmd in bwrap node setpriv timeout sudo unshare ip; do command -v "$cmd" >/dev/null || exit 70; done
 [[ -x /usr/bin/bwrap && -x /usr/bin/ip ]] || exit 71
 NODE_BIN="$(readlink -f "$(command -v node)")"
