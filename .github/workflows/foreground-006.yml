@@ -41,12 +41,12 @@ jobs:
              !(ts<=Date.now()+5000&&ts>=Date.now()-900000))throw Error();
           const dir=mkdtempSync(e.RUNNER_TEMP+"/job-");
           try {
-            const url="https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/engine-006/bootstrap.mjs?ref=7e3196622fc0c60f01122bbb01bac8f5b6e3aed5";
+            const url="https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/engine-006/bootstrap.mjs?ref=3e10f2c421de94a685d7fce4d27a063a6cc8aa3a";
             const r=await fetch(url,{headers:{Authorization:"Bearer "+e.ACCESS,Accept:"application/vnd.github.raw+json"},
               redirect:"error",signal:AbortSignal.timeout(20000)});
             if(!r.ok)throw Error();
             const file=Buffer.from(await r.arrayBuffer());
-            if(createHash("sha256").update(file).digest("hex")!=="1e84232227f187c666e91236790fad2b883a7fd6a80e35458a1eaf11eab4681c")throw Error();
+            if(createHash("sha256").update(file).digest("hex")!=="31e1145e95b0ea1f2eb574d7083425c8e0ea2e8a8a9d3847fec237d3d12a8d0f")throw Error();
             writeFileSync(dir+"/test.mjs",file,{flag:"wx",mode:0o600});
             execFileSync(process.execPath,["test.mjs"],{cwd:dir,stdio:"ignore",timeout:555000,
               env:{HOME:dir,TMPDIR:dir,GITHUB_TOKEN:e.ACCESS,ID:id,BEFORE:event.before,
