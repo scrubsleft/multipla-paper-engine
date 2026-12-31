@@ -1,0 +1,17 @@
+name: Binding 006 isolated transport proof
+on:
+  push:
+    branches: [audit-binding-006-20261231]
+permissions: {}
+jobs:
+  isolate:
+    if: github.repository == 'scrubsleft/multipla-paper-engine' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - name: Native Node offline deny-network and immutable records
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --check tests/isolated-binding-006.mjs
+          node --input-type=module -e "import {selfTest} from './tests/isolated-binding-006.mjs'; console.log(await selfTest())"
