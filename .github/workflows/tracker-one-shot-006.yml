@@ -1,0 +1,51 @@
+name: Tracker one-shot 006 isolated
+on:
+  push:
+    branches: [foreground-006]
+permissions: {}
+jobs:
+  negative:
+    if: >-
+      github.repository == 'scrubsleft/multipla-paper-engine' &&
+      github.event.repository.private == false &&
+      github.ref == 'refs/heads/foreground-006' &&
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      github.run_attempt == 1 &&
+      startsWith(github.event.head_commit.message, 'TrackerAudit006 ')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Run private candidate Node tests without publishing source
+        shell: bash
+        env:
+          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          node --input-type=module <<'JS'
+          import {createHash} from 'node:crypto';
+          import {mkdtempSync,writeFileSync,rmSync} from 'node:fs';
+          import {tmpdir} from 'node:os';
+          import {join} from 'node:path';
+          import {execFileSync} from 'node:child_process';
+          if(!process.env.ACCESS||process.env.RUNNER_DEBUG==='1')throw Error('SECRET_OR_DEBUG_HOLD');
+          const root='https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/integrations/moviodds-fast/';
+          const entries=[['tracker-one-shot-006.mjs','980ae3b6b17541ee77694daddd8f6ab8801e7232'],['tracker-one-shot-006.test.mjs','18678dedd3e24155a522950a932478dde055aded']];
+          const dir=mkdtempSync(join(tmpdir(),'tracker006-'));
+          try{
+            for(const [name,sha] of entries){
+              const url=root+name+'?ref=f8743be93655aca6cd3caf8eb24fcc8f6e8a834b';
+              const r=await fetch(url,{headers:{Authorization:'Bearer '+process.env.ACCESS,Accept:'application/vnd.github+json'},redirect:'error',signal:AbortSignal.timeout(20000)});
+              if(!r.ok)throw Error('FETCH_HOLD');
+              const j=await r.json(),b=Buffer.from(j.content,'base64');
+              const actual=createHash('sha1').update('blob '+b.length+String.fromCharCode(0)).update(b).digest('hex');
+              if(j.sha!==sha||actual!==sha||j.path!=='integrations/moviodds-fast/'+name)throw Error('GIT_INTEGRITY_HOLD');
+              writeFileSync(join(dir,name),b,{mode:0o600,flag:'wx'});
+            }
+            const result=execFileSync(process.execPath,['tracker-one-shot-006.test.mjs'],{cwd:dir,timeout:60000,encoding:'utf8',stdio:['ignore','pipe','pipe']});
+            const j=JSON.parse(result.trim().split('\n').at(-1));
+            if(j.passed!==8||j.total!==8)throw Error('NEGATIVE_TEST_HOLD');
+            console.log('TRACKER006_ONE_SHOT_ISOLATED_8_OF_8_PASS; NOT_DEPLOYED; HOLD');
+          }finally{rmSync(dir,{recursive:true,force:true})}
+          JS
