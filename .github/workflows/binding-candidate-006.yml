@@ -27,7 +27,7 @@ jobs:
           const ref='71bfe5a17370d12660a5b145e408bfda85cd0da3';
           const api='https://api.github.com/repos/scrubsleft/multipla-paper-data';
           assert.ok(process.env.ACCESS && process.env.RUNNER_DEBUG!=='1');
-          const hash=b=>createHash('sha1').update('blob '+b.length+'\\0').update(b).digest('hex');
+          const hash=b=>createHash('sha1').update('blob '+b.length+String.fromCharCode(0)).update(b).digest('hex');
           const sha256=b=>createHash('sha256').update(b).digest('hex');
           async function get(path,revision=ref){
             const r=await fetch(api+'/contents/'+path+'?ref='+revision,{headers:{Authorization:'Bearer '+process.env.ACCESS,Accept:'application/vnd.github+json'},redirect:'error',signal:AbortSignal.timeout(20000)});
