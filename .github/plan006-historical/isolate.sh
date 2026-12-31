@@ -17,9 +17,18 @@ for cmd in bwrap node setpriv timeout sudo unshare ip; do command -v "$cmd" >/de
 [[ -x /usr/bin/bwrap && -x /usr/bin/ip ]] || exit 71
 NODE_BIN="$(readlink -f "$(command -v node)")"
 [[ "$NODE_BIN" = /* && -x "$NODE_BIN" ]] || exit 72
+NODE_VERSION="$("$NODE_BIN" -p "process.versions.node")"
+IFS=. read -r NODE_MAJOR NODE_MINOR NODE_PATCH <<< "$NODE_VERSION"
+[[ "$NODE_MAJOR" =~ ^[0-9]+$ && "$NODE_MINOR" =~ ^[0-9]+$ ]] || exit 73
+(( NODE_MAJOR == 22 && NODE_MINOR >= 16 )) || { echo "HOLD: NODE_22_16_REQUIRED" >&2; exit 73; }
 sudo -n env -i PATH=/usr/bin:/bin STAGE="$STAGE" HARNESS="$HARNESS" NODE_BIN="$NODE_BIN" \
  timeout 120s unshare --net -- bash -euo pipefail -c '
  ip link set lo up
+ # Fail closed: verify both external routing families are unreachable.
+ # Route lookup only; no provider contact.
+ if ip -4 route get 198.51.100.1 >/dev/null 2>&1; then echo "HOLD: IPV4_EGRESS_ROUTE" >&2; exit 74; fi
+ if ip -6 route get 2001:db8::1 >/dev/null 2>&1; then echo "HOLD: IPV6_EGRESS_ROUTE" >&2; exit 75; fi
+ echo "PASS: kernel namespace denies external IPv4 and IPv6 routes"
  exec /usr/bin/setpriv --no-new-privs /usr/bin/bwrap \
   --unshare-all --share-net --new-session --die-with-parent --cap-drop ALL \
   --uid 65534 --gid 65534 --clearenv \
