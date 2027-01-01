@@ -2,7 +2,7 @@ name: Paper panel
 run-name: Paper panel
 "on":
   schedule:
-    - cron: "15 * * * *"
+    - cron: "*/15 * * * *"
   workflow_dispatch:
 permissions: {}
 concurrency:
