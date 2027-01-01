@@ -1,0 +1,33 @@
+name: Scheduled FULL
+"on":
+  schedule:
+    - cron: "5 6,8,10,12,14,16,18,20 * * *"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  full:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Create request and trigger foreground
+        shell: bash
+        env:
+          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ID=$(openssl rand -hex 16)
+          NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
+          PARENT=$(curl -fsSL -H "Authorization: Bearer $ACCESS" https://api.github.com/repos/scrubsleft/multipla-paper-engine/git/ref/heads/foreground-006 | python3 -c "import sys,json;print(json.load(sys.stdin)['object']['sha'])")
+          BODY=$(python3 -c "import json,base64,sys;req={'id':sys.argv[1],'mode':'PAPER_ONLY','command':'FULL TEST LIVE','engine_parent':sys.argv[2],'requested_utc':sys.argv[3]};print(json.dumps({'message':'request '+sys.argv[1],'content':base64.b64encode(json.dumps(req).encode()).decode(),'branch':'main'}))" "$ID" "$PARENT" "$NOW")
+          curl -fsSL -X PUT -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github+json" https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/requests/$ID.json -d "$BODY" > /dev/null
+          git clone --depth 1 --branch foreground-006 https://x-access-token:$GH_TOKEN@github.com/scrubsleft/multipla-paper-engine.git engine
+          cd engine
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          echo "$ID" > ops/trigger-006.txt
+          git add ops/trigger-006.txt
+          git commit -m "Test $ID"
+          git push
+          echo "scheduled_full=$ID"
