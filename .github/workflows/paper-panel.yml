@@ -34,8 +34,7 @@ jobs:
         shell: bash
         env:
           ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
           NOTIFY_TO: dav.dimauro@gmail.com
         run: |
           set -euo pipefail
