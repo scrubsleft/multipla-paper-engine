@@ -1,0 +1,48 @@
+name: Web shadow
+run-name: Web shadow
+
+"on":
+  schedule:
+    - cron: "*/30 6-20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: web-shadow
+  cancel-in-progress: false
+
+jobs:
+  shadow:
+    if: github.repository == 'scrubsleft/multipla-paper-engine' && github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Run web shadow and upload state
+        shell: bash
+        env:
+          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          curl -fsSL -H "Authorization: Bearer ${ACCESS}" -H "Accept: application/vnd.github.raw+json" "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/web-shadow.py?ref=main" -o web-shadow.py
+          curl -fsSL -H "Authorization: Bearer ${ACCESS}" -H "Accept: application/vnd.github.raw+json" "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/data/live/paper_outcomes.json?ref=main" -o paper_outcomes.json
+          python3 web-shadow.py paper_outcomes.json web-shadow-state.json
+          python3 - <<'PY'
+          import base64, json, os, urllib.error, urllib.request
+          token = os.environ["ACCESS"]
+          url = "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/web-shadow-state.json"
+          headers = {"Authorization": f"Bearer {token}", "Accept": "application/vnd.github+json"}
+          payload = {"message": "Update web shadow state", "branch": "main", "content": base64.b64encode(open("web-shadow-state.json", "rb").read()).decode()}
+          try:
+              req = urllib.request.Request(url + "?ref=main", headers=headers)
+              with urllib.request.urlopen(req, timeout=30) as response:
+                  payload["sha"] = json.load(response)["sha"]
+          except urllib.error.HTTPError as error:
+              if error.code != 404:
+                  raise
+          req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={**headers, "Content-Type": "application/json"}, method="PUT")
+          with urllib.request.urlopen(req, timeout=30) as response:
+              print("web-shadow state uploaded:", response.status)
+          PY
