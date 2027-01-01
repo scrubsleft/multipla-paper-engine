@@ -41,7 +41,7 @@ jobs:
           try{
             execFileSync("git",["clone","--quiet","--depth","1","--branch","main",`https://x-access-token:${e.ACCESS}@github.com/scrubsleft/multipla-paper-data.git`,d+"/r"],{stdio:["ignore","ignore","ignore"]});
             const env={...e,TOKEN:e.ACCESS,ID:id,BEFORE:event.before,AFTER:event.after,RUN:String(e.GITHUB_RUN_ID),STAMP:String(Date.parse(event.head_commit.timestamp))};
-            execFileSync("node",[d+"/r/ops/bootstrap.mjs"],{env,cwd:d+"/r",stdio:["ignore","ignore","ignore"]});
+            execFileSync("node",[d+"/r/ops/bootstrap.mjs"],{env,cwd:d+"/r/ops",stdio:["ignore","ignore","ignore"]});
           }catch(err){
             const code=String(err?.code??err?.status??"UNKNOWN").replace(/[^A-Za-z0-9_.-]/g,"").slice(0,64)||"UNKNOWN";
             console.error(`foreground-006 error code=${code}`);
