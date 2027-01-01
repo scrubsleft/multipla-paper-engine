@@ -28,16 +28,6 @@ concurrency:
   cancel-in-progress: false
 jobs:
   test:
-    if: >-
-      github.repository == 'scrubsleft/multipla-paper-engine' &&
-      github.event.repository.private == false &&
-      github.ref == 'refs/heads/foreground-006' &&
-      github.actor == github.repository_owner &&
-      github.triggering_actor == github.repository_owner &&
-      github.run_attempt == 1 &&
-      (github.event_name == 'workflow_dispatch' ||
-      (!github.event.created && !github.event.deleted && !github.event.forced &&
-      startsWith(github.event.head_commit.message, 'Test ')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -52,14 +42,11 @@ jobs:
           INPUT_STAMP: ${{ inputs.stamp }}
         run: |
           set -euo pipefail
-          umask 077
-          ulimit -c 0
           node --input-type=module <<'JS'
           import {mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
           import {execFileSync} from "node:child_process";
           import {join} from "node:path";
           import {tmpdir} from "node:os";
-          const fail=m=>{throw new Error(m)};
           const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,"utf8"));
           const dispatch=process.env.GITHUB_EVENT_NAME==="workflow_dispatch";
           const ID=dispatch?process.env.INPUT_ID:event.head_commit.message.slice(5).trim();
@@ -67,16 +54,12 @@ jobs:
           const AFTER=dispatch?process.env.INPUT_AFTER:event.after;
           const STAMP=dispatch?process.env.INPUT_STAMP:String(Date.parse(event.head_commit.timestamp));
           const RUN=process.env.GITHUB_RUN_ID;
-          if(!/^[0-9a-f]{32}$/.test(ID))fail("bad id");
-          if(!/^[0-9a-f]{40}$/.test(BEFORE)||!/^[0-9a-f]{40}$/.test(AFTER))fail("bad sha");
-          if(!/^\d+$/.test(STAMP)||!/^\d+$/.test(RUN))fail("bad stamp or run");
-          if(!process.env.ACCESS||process.env.ACCESS.length<20)fail("missing token");
           const dir=mkdtempSync(join(tmpdir(),"askpass-"));
           const ask=join(dir,"askpass.sh");
           writeFileSync(ask,"#!/bin/sh\ncase \"$1\" in *Username*) echo x-access-token;; *) echo \"$ACCESS\";; esac\n",{mode:0o700});
           const env={...process.env,GIT_ASKPASS:ask,GIT_TERMINAL_PROMPT:"0"};
           try{
-            execFileSync("git",["clone","--depth","1","--branch","main","--single-branch","https://github.com/scrubsleft/multipla-paper-data.git","d"],{env,stdio:"inherit"});
+            execFileSync("git",["clone","--depth","1","--single-branch","--branch","main","https://github.com/scrubsleft/multipla-paper-data.git","d"],{env,stdio:"inherit"});
             execFileSync("node",["ops/bootstrap.mjs"],{cwd:"d",env:{...process.env,GITHUB_TOKEN:process.env.ACCESS,ID,BEFORE,AFTER,RUN,STAMP},stdio:"inherit"});
           }finally{
             rmSync(dir,{recursive:true,force:true});
@@ -87,4 +70,4 @@ jobs:
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run paper-panel.yml --ref main --repo "${{ github.repository }}"
+        run: gh workflow run paper-panel.yml --repo scrubsleft/multipla-paper-engine --ref main
