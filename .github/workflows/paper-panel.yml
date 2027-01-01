@@ -1,0 +1,27 @@
+name: Paper panel
+run-name: Paper panel
+"on":
+  schedule:
+    - cron: "15 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: paper-panel
+  cancel-in-progress: false
+jobs:
+  panel:
+    if: >-
+      github.repository == 'scrubsleft/multipla-paper-engine' &&
+      github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Update paper outcomes registry and panel
+        shell: bash
+        env:
+          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          curl -fsSL -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github.raw+json" "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/panel.mjs?ref=main" -o panel.mjs
+          node panel.mjs
