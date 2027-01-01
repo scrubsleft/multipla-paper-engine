@@ -1,0 +1,19 @@
+name: WS probe
+"on":
+  workflow_dispatch:
+permissions: {}
+jobs:
+  probe:
+    if: github.repository == 'scrubsleft/multipla-paper-engine'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: WebSocket shortlist probe
+        shell: bash
+        env:
+          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
+          MOVIODDS_API_KEY: ${{ secrets.MOVIODDS_API_KEY }}
+        run: |
+          set -euo pipefail
+          curl -fsSL -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github.raw+json" "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/ws-probe.mjs?ref=main" -o ws-probe.mjs
+          node ws-probe.mjs
