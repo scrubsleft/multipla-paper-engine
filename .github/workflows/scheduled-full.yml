@@ -5,12 +5,13 @@ name: Scheduled FULL
   workflow_dispatch:
 permissions:
   contents: write
+  actions: write
 jobs:
   full:
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 20
     steps:
-      - name: Create request and trigger foreground
+      - name: Create request, trigger foreground FULL, then paper panel
         shell: bash
         env:
           ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
@@ -19,9 +20,9 @@ jobs:
           set -euo pipefail
           ID=$(openssl rand -hex 16)
           NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          PARENT=$(curl -fsSL -H "Authorization: Bearer $ACCESS" https://api.github.com/repos/scrubsleft/multipla-paper-engine/git/ref/heads/foreground-006 | python3 -c "import sys,json;print(json.load(sys.stdin)['object']['sha'])")
-          BODY=$(python3 -c "import json,base64,sys;req={'id':sys.argv[1],'mode':'PAPER_ONLY','command':'FULL TEST LIVE','engine_parent':sys.argv[2],'requested_utc':sys.argv[3]};print(json.dumps({'message':'request '+sys.argv[1],'content':base64.b64encode(json.dumps(req).encode()).decode(),'branch':'main'}))" "$ID" "$PARENT" "$NOW")
-          curl -fsSL -X PUT -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github+json" https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/requests/$ID.json -d "$BODY" > /dev/null
+          PARENT=$(curl -fsSL -H "Authorization: Bearer $ACCESS" https://api.github.com/repos/scrubsleft/multipla-paper-data/git/ref/heads/main | python3 -c "import json,sys;print(json.load(sys.stdin)['object']['sha'])")
+          BODY=$(python3 -c "import json,base64,sys;req={'id':sys.argv[1],'mode':'PAPER_ONLY','command':'FULL','requested_at':sys.argv[2],'engine_parent':sys.argv[3]};print(json.dumps({'message':'request '+sys.argv[1],'content':base64.b64encode(json.dumps(req).encode()).decode()}))" "$ID" "$NOW" "$PARENT")
+          curl -fsSL -X PUT -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github+json" https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/requests/$ID.json -d "$BODY" >/dev/null
           git clone --depth 1 --branch foreground-006 https://x-access-token:$GH_TOKEN@github.com/scrubsleft/multipla-paper-engine.git engine
           cd engine
           git config user.name "github-actions[bot]"
@@ -31,3 +32,40 @@ jobs:
           git commit -m "Test $ID"
           git push
           echo "scheduled_full=$ID"
+          TRIGGER_SHA=$(git rev-parse HEAD)
+          echo "Foreground trigger commit: $TRIGGER_SHA"
+          STATUS=""
+          CONCLUSION=""
+          UPDATED_AT=""
+          for attempt in $(seq 1 150); do
+            RUN_JSON=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/foreground-006.yml/runs?head_sha=$TRIGGER_SHA&per_page=1" --jq '.workflow_runs[0] // empty' || true)
+            if [ -n "$RUN_JSON" ]; then
+              STATUS=$(printf '%s' "$RUN_JSON" | jq -r '.status')
+              CONCLUSION=$(printf '%s' "$RUN_JSON" | jq -r '.conclusion // ""')
+              UPDATED_AT=$(printf '%s' "$RUN_JSON" | jq -r '.updated_at')
+              echo "Foreground FULL: status=$STATUS conclusion=$CONCLUSION"
+              if [ "$STATUS" = "completed" ]; then
+                break
+              fi
+            else
+              echo "Waiting for foreground FULL run to appear..."
+            fi
+            sleep 5
+          done
+          if [ "$STATUS" != "completed" ] || [ "$CONCLUSION" != "success" ]; then
+            echo "::error::Foreground FULL did not succeed (status=$STATUS conclusion=$CONCLUSION); paper-panel not triggered"
+            exit 1
+          fi
+          # foreground-006 dispatches paper-panel in its final step; dispatch here only
+          # as a fallback if no fresh paper-panel run appeared around FULL completion.
+          CUTOFF=$(date -u -d "$UPDATED_AT - 60 seconds" +%Y-%m-%dT%H:%M:%SZ)
+          for attempt in $(seq 1 12); do
+            FRESH=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/paper-panel.yml/runs?per_page=5" --jq "[.workflow_runs[] | select(.created_at >= \"$CUTOFF\")] | length" || echo 0)
+            if [ "$FRESH" -gt 0 ]; then
+              echo "paper-panel already triggered after FULL; skipping duplicate dispatch"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "Triggering paper-panel immediately after FULL (fallback)"
+          gh workflow run paper-panel.yml --ref main --repo "$GITHUB_REPOSITORY"
