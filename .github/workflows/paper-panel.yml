@@ -20,6 +20,7 @@ jobs:
         shell: bash
         env:
           ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
+          MOVIODDS_API_KEY: ${{ secrets.MOVIODDS_API_KEY }}
         run: |
           set -euo pipefail
           umask 077
