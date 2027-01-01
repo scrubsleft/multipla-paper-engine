@@ -21,8 +21,47 @@ jobs:
         env:
           ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
           MOVIODDS_API_KEY: ${{ secrets.MOVIODDS_API_KEY }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          NOTIFY_TO: dav.dimauro@gmail.com
         run: |
           set -euo pipefail
           umask 077
           curl -fsSL -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github.raw+json" "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/panel.mjs?ref=main" -o panel.mjs
           node panel.mjs
+      - name: Notify paper outcomes by email
+        continue-on-error: true
+        shell: bash
+        env:
+          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
+          SMTP_USER: ${{ secrets.SMTP_USER }}
+          SMTP_PASS: ${{ secrets.SMTP_PASS }}
+          NOTIFY_TO: dav.dimauro@gmail.com
+        run: |
+          set -euo pipefail
+          umask 077
+          if ! curl -fsSL -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github.raw+json" "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/data/live/paper_outcomes.json?ref=main" -o paper_outcomes.json; then
+            echo "paper_outcomes.json not available; skipping email notification"
+            exit 0
+          fi
+          curl -fsSL -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github.raw+json" "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/notify-email.py?ref=main" -o notify-email.py
+          curl -fsSL -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github.raw+json" "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/notify-state.json?ref=main" -o notify-state.json || echo '{}' > notify-state.json
+          python3 notify-email.py paper_outcomes.json notify-state.json
+          python3 - <<'PY'
+          import base64, json, os, urllib.error, urllib.request
+          url = "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/notify-state.json"
+          headers = {"Authorization": f"Bearer {os.environ['ACCESS']}", "Accept": "application/vnd.github+json"}
+          sha = None
+          try:
+              with urllib.request.urlopen(urllib.request.Request(url, headers=headers)) as response:
+                  sha = json.load(response).get("sha")
+          except urllib.error.HTTPError as error:
+              if error.code != 404:
+                  raise
+          payload = {"message": "Update paper email notification state", "content": base64.b64encode(open("notify-state.json", "rb").read()).decode()}
+          if sha:
+              payload["sha"] = sha
+          request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={**headers, "Content-Type": "application/json"}, method="PUT")
+          with urllib.request.urlopen(request) as response:
+              print("notify-state.json updated", response.status)
+          PY
