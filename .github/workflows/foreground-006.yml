@@ -2,6 +2,24 @@ name: Engine integration test
 on:
   push:
     branches: [foreground-006]
+  workflow_dispatch:
+    inputs:
+      id:
+        description: Request ID from the Test commit
+        required: true
+        type: string
+      before:
+        description: Parent SHA of the Test commit
+        required: true
+        type: string
+      after:
+        description: SHA of the Test commit
+        required: true
+        type: string
+      stamp:
+        description: Test commit timestamp in epoch milliseconds
+        required: true
+        type: string
 permissions:
   contents: read
   actions: write
@@ -16,9 +34,10 @@ jobs:
       github.ref == 'refs/heads/foreground-006' &&
       github.actor == github.repository_owner &&
       github.triggering_actor == github.repository_owner &&
-      github.run_attempt == 1 && !github.event.created &&
-      !github.event.deleted && !github.event.forced &&
-      startsWith(github.event.head_commit.message, 'Test ')
+      github.run_attempt == 1 &&
+      (github.event_name == 'workflow_dispatch' ||
+      (!github.event.created && !github.event.deleted && !github.event.forced &&
+      startsWith(github.event.head_commit.message, 'Test ')))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -27,6 +46,10 @@ jobs:
         env:
           ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
           MOVIODDS_API_KEY: ${{ secrets.MOVIODDS_API_KEY }}
+          INPUT_ID: ${{ inputs.id }}
+          INPUT_BEFORE: ${{ inputs.before }}
+          INPUT_AFTER: ${{ inputs.after }}
+          INPUT_STAMP: ${{ inputs.stamp }}
         run: |
           set -euo pipefail
           umask 077
@@ -34,27 +57,34 @@ jobs:
           node --input-type=module <<'JS'
           import {mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
           import {execFileSync} from "node:child_process";
+          import {join} from "node:path";
+          import {tmpdir} from "node:os";
+          const fail=m=>{throw new Error(m)};
           const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,"utf8"));
-          const e=process.env;
-          let code=1;
+          const dispatch=process.env.GITHUB_EVENT_NAME==="workflow_dispatch";
+          const ID=dispatch?process.env.INPUT_ID:event.head_commit.message.slice(5).trim();
+          const BEFORE=dispatch?process.env.INPUT_BEFORE:event.before;
+          const AFTER=dispatch?process.env.INPUT_AFTER:event.after;
+          const STAMP=dispatch?process.env.INPUT_STAMP:String(Date.parse(event.head_commit.timestamp));
+          const RUN=process.env.GITHUB_RUN_ID;
+          if(!/^[0-9a-f]{32}$/.test(ID))fail("bad id");
+          if(!/^[0-9a-f]{40}$/.test(BEFORE)||!/^[0-9a-f]{40}$/.test(AFTER))fail("bad sha");
+          if(!/^\d+$/.test(STAMP)||!/^\d+$/.test(RUN))fail("bad stamp or run");
+          if(!process.env.ACCESS||process.env.ACCESS.length<20)fail("missing token");
+          const dir=mkdtempSync(join(tmpdir(),"askpass-"));
+          const ask=join(dir,"askpass.sh");
+          writeFileSync(ask,"#!/bin/sh\ncase \"$1\" in *Username*) echo x-access-token;; *) echo \"$ACCESS\";; esac\n",{mode:0o700});
+          const env={...process.env,GIT_ASKPASS:ask,GIT_TERMINAL_PROMPT:"0"};
           try{
-          const id=event.head_commit.message.slice(5).trim();
-          if(!/^[a-f0-9]{32}$/.test(id))process.exit(1);
-          const d=mkdtempSync((e.RUNNER_TEMP||"/tmp")+"/engine-");
-          try{
-          execFileSync("git",["clone","--depth","1","--branch","foreground-006",`https://x-access-token:${encodeURIComponent(e.ACCESS)}@github.com/scrubsleft/multipla-paper-engine.git`,d+"/r"],{stdio:["ignore","ignore","ignore"]});
-          const head=execFileSync("git",["-C",d+"/r","rev-parse","HEAD"],{encoding:"utf8"}).trim();
-          if(head!==event.after)process.exit(1);
-          writeFileSync(d+"/req.json",JSON.stringify({id,head,event_path:e.GITHUB_EVENT_PATH}));
-          execFileSync("node",[d+"/r/integration/engine.mjs",d+"/req.json"],{env:e,stdio:["ignore","ignore","ignore"]});
-          code=0;
-          }finally{rmSync(d,{recursive:true,force:true});}
-          }catch(err){code=Number.isInteger(err?.status)?err.status:1;}
-          if(code!==0){console.error(`foreground-006 error code=${code}`);process.exit(code);}
+            execFileSync("git",["clone","--depth","1","--branch","main","--single-branch","https://github.com/scrubsleft/multipla-paper-data.git","d"],{env,stdio:"inherit"});
+            execFileSync("node",["ops/bootstrap.mjs"],{cwd:"d",env:{...process.env,GITHUB_TOKEN:process.env.ACCESS,ID,BEFORE,AFTER,RUN,STAMP},stdio:"inherit"});
+          }finally{
+            rmSync(dir,{recursive:true,force:true});
+            rmSync("d",{recursive:true,force:true});
+          }
           JS
-      - name: Trigger paper-panel immediately after FULL
+      - name: Trigger paper panel
         if: success()
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run paper-panel.yml --ref main
+        run: gh workflow run paper-panel.yml --ref main --repo "${{ github.repository }}"
