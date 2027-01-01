@@ -1,12 +1,12 @@
 name: Engine integration test
-run-name: Engine integration test
-"on":
+on:
   push:
     branches: [foreground-006]
 permissions:
+  contents: read
   actions: write
 concurrency:
-  group: engine-integration-006
+  group: foreground-006
   cancel-in-progress: false
 jobs:
   test:
@@ -31,19 +31,21 @@ jobs:
           set -euo pipefail
           umask 077
           ulimit -c 0
-          node --input-type=module >/dev/null 2>&1 <<'JS'
-          import {mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
+          node --input-type=module <<'JS'
+          import {mkdtempSync,readFileSync,rmSync} from "node:fs";
           import {execFileSync} from "node:child_process";
-          const e=process.env, event=JSON.parse(readFileSync(e.GITHUB_EVENT_PATH));
+          const e=process.env,event=JSON.parse(readFileSync(e.GITHUB_EVENT_PATH));
           const id=event.head_commit.message.slice(5).trim();
-          if(!/^[a-f0-9]{32}$/.test(id))process.exit(1);
+          if(!/^[a-f0-9]{32}$/.test(id)){console.error("foreground-006 error code=BAD_ID");process.exit(1)}
           const d=mkdtempSync("/tmp/e-");
           try{
-            execFileSync("git",["clone","--quiet","--depth","1","--branch","foreground-006",`https://x-access-token:${e.ACCESS}@github.com/scrubsleft/multipla-paper-engine.git`,d+"/r"],{stdio:["ignore","ignore","ignore"]});
-            const head=execFileSync("git",["-C",d+"/r","rev-parse","HEAD"],{encoding:"utf8"}).trim();
-            if(head!==event.after)process.exit(1);
-            writeFileSync(d+"/req.json",JSON.stringify({id,head,event_path:e.GITHUB_EVENT_PATH}));
-            execFileSync("node",[d+"/r/integration/engine.mjs",d+"/req.json"],{env:e,stdio:["ignore","ignore","ignore"]});
+            execFileSync("git",["clone","--quiet","--depth","1","--branch","main",`https://x-access-token:${e.ACCESS}@github.com/scrubsleft/multipla-paper-data.git`,d+"/r"],{stdio:["ignore","ignore","ignore"]});
+            const env={...e,TOKEN:e.ACCESS,ID:id,BEFORE:event.before,AFTER:event.after,RUN:String(e.GITHUB_RUN_ID),STAMP:String(Date.parse(event.head_commit.timestamp))};
+            execFileSync("node",[d+"/r/ops/bootstrap.mjs"],{env,cwd:d+"/r",stdio:["ignore","ignore","ignore"]});
+          }catch(err){
+            const code=String(err?.code??err?.status??"UNKNOWN").replace(/[^A-Za-z0-9_.-]/g,"").slice(0,64)||"UNKNOWN";
+            console.error(`foreground-006 error code=${code}`);
+            process.exitCode=1;
           }finally{rmSync(d,{recursive:true,force:true})}
           JS
       - name: Trigger paper panel immediately after FULL
