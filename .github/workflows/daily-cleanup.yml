@@ -1,0 +1,91 @@
+name: Daily cleanup
+run-name: Daily cleanup
+"on":
+  schedule:
+    - cron: "30 22 * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: daily-cleanup
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    if: >-
+      github.repository == 'scrubsleft/multipla-paper-engine' &&
+      github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Remove expired operational files from private repo
+        shell: bash
+        env:
+          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          node --input-type=module <<'JS'
+          const api="https://api.github.com/repos/scrubsleft/multipla-paper-data";
+          const headers={Authorization:"Bearer "+process.env.ACCESS,Accept:"application/vnd.github+json","Content-Type":"application/json"};
+          const now=Date.now(), DAY=86400000;
+          async function call(path,method="GET",body){
+            const r=await fetch(api+path,{method,headers,redirect:"error",signal:AbortSignal.timeout(20000),
+              body:body?JSON.stringify(body):undefined});
+            if(r.status===404)return null;
+            if(!r.ok)throw Error("HTTP "+r.status+" "+path);
+            return r.json();
+          }
+          async function list(dir){
+            const out=[];
+            for(let page=1;;page++){
+              const rows=await call("/contents/"+dir+"?ref=main&per_page=100&page="+page);
+              if(!Array.isArray(rows)||!rows.length)break;
+              out.push(...rows.filter(x=>x.type==="file"));
+              if(rows.length<100)break;
+            }
+            return out;
+          }
+          async function readJson(path){
+            const r=await call("/contents/"+path+"?ref=main");
+            if(!r||r.encoding!=="base64")return null;
+            try{return JSON.parse(Buffer.from(r.content,"base64").toString());}catch{return null;}
+          }
+          const receipts=await list("ops/receipts");
+          const doneIds=new Set(), keepScreening=new Set();
+          for(const f of receipts){
+            const id=f.name.replace(/\.json$/,"");
+            const r=await readJson(f.path);
+            if(!r)continue;
+            doneIds.add(id);
+            if((r.decisions??[]).length)
+              for(const p of r.publication??[])keepScreening.add(p.path);
+          }
+          const targets=[];
+          for(const dir of ["ops/requests","ops/claims"]){
+            for(const f of await list(dir)){
+              const id=f.name.replace(/\.json$/,"");
+              if(!doneIds.has(id))continue;
+              const r=await readJson(f.path);
+              const t=Date.parse(r?.requested_utc??r?.started_utc??"");
+              if(Number.isFinite(t)&&now-t>DAY)targets.push(f);
+            }
+          }
+          for(const f of await list("data/live/paper_screening")){
+            const m=/(\d{4})(\d{2})(\d{2})t/.exec(f.name);
+            if(!m||keepScreening.has(f.path))continue;
+            const t=Date.parse(m[1]+"-"+m[2]+"-"+m[3]+"T00:00:00Z");
+            if(now-t>7*DAY)targets.push(f);
+          }
+          for(const f of await list("data/live/moviodds_fast/requests_v3")){
+            const m=/(\d{4})(\d{2})(\d{2})t(\d{2})(\d{2})(\d{2})/.exec(f.name);
+            if(!m)continue;
+            const t=Date.parse(m[1]+"-"+m[2]+"-"+m[3]+"T"+m[4]+":"+m[5]+":"+m[6]+"Z");
+            if(now-t>2*DAY)targets.push(f);
+          }
+          let removed=0;
+          for(const f of targets.slice(0,200)){
+            const r=await call("/contents/"+f.path,"DELETE",
+              {message:"cleanup: expired operational file",sha:f.sha,branch:"main"});
+            if(r)removed++;
+          }
+          console.log("cleanup removed="+removed+" candidates="+targets.length);
+          JS
