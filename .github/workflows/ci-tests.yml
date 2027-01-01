@@ -1,0 +1,24 @@
+name: CI tests
+"on":
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Run node tests from private repo via token
+        shell: bash
+        env:
+          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
+        run: |
+          set -euo pipefail
+          for f in test-readiness-materiality-006 test-support-006 test-ws-trigger-006; do
+            curl -fsSL -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github.raw+json" "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/integrations/live-minimal/v1.0/$f.mjs?ref=main" -o $f.mjs
+          done
+          curl -fsSL -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github.raw+json" "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/integrations/live-minimal/v1.0/ws-trigger-006.mjs?ref=main" -o ws-trigger-006.mjs
+          sed -i 's#./ws-trigger-006.mjs#./ws-trigger-006.mjs#' test-ws-trigger-006.mjs
+          node test-ws-trigger-006.mjs
