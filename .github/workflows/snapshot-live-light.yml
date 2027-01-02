@@ -57,7 +57,7 @@ jobs:
           # module (JS static+entrypoint, extra-runtime, python capture).
           # Exact private package commit; pinned_file fails closed
           # (PIN_SCOPE/hash) on any mismatch before capture.
-          H24_CONTEXT_REF: 'e18f63e901462d53a92b839e9a14620533308c97'
+          H24_CONTEXT_REF: '612375d8c96b3f806ba9eaa8094b259fe1ce6e78'
           EXPECTED_SLOT_UTC: ${{ inputs.expected_slot_utc }}
           MANUAL_STAGE: ${{ inputs.stage }}
           MANUAL_CONFIRM: ${{ inputs.confirm }}
@@ -217,9 +217,9 @@ jobs:
                           'integrations/live-time-safe/v1.0/time-safe.mjs':('integrations/live-time-safe/v1.0/time-safe.mjs','f78ee10b267ff5c910b9421824cf8709a4c196b765c16d30c23090162eea05c3'),
                           'integrations/moviodds-fast/worker-v3.1.mjs':('integrations/moviodds-fast/worker-v3.1.mjs','49edf85caf4675af6d89824b86de29684067232cfb5443d262fe86520907e87c'),
                           'integrations/snapshot-context-light/v1.0/context-light.mjs':('integrations/snapshot-context-light/v1.0/context-light.mjs','fcc90e653274d9a5fe56567b0e5839d7d9e4b8c1afc69a799b36c1ca8970a404'),
-                          'integrations/snapshot-context-light/v1.1/adaptive-context.mjs':('integrations/snapshot-context-light/v1.1/adaptive-context.mjs','4e4fa099d9330fcc28beddd0141fd5c9fbb08270b346080f48c7ec8a4b14d01b'),
-                          'integrations/snapshot-context-light/v1.1/schedule-core.mjs':('integrations/snapshot-context-light/v1.1/schedule-core.mjs','d76d0ac9c8072e2d126ca72cba6d44323d5c8d47f9c0574c4d5ca09f7fe6ea1f'),
-                          'integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs':('integrations/snapshot-context-light/v1.1/scheduled-context-online-006.mjs','b2223760c10b1bdf3da0be930cc6cf846301caeafae78560301dfdc95ad54c93'),
+                          'integrations/snapshot-context-light/v1.1/adaptive-context.mjs':('integrations/snapshot-context-light/v1.1/adaptive-context.mjs','a6bc3b2ae77d1ee5f02eb9949775a0b66e93d8589954ee17120acd1e43b47552'),
+                          'integrations/snapshot-context-light/v1.1/schedule-core.mjs':('integrations/snapshot-context-light/v1.1/schedule-core.mjs','eb744bcbe6110502b6ff1332c50e3d82effdbc30aa4808369a13ab026c5f986f'),
+                          'integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs':('integrations/snapshot-context-light/v1.1/scheduled-context-online-006.mjs','b15e025267f58fd0cffae45f0fb6341ab92444d8f9f594562821f4517af5dfc1'),
                       }
                       for path,(source,digest) in pins.items():
                           target=pathlib.Path(d,path)
@@ -241,6 +241,18 @@ jobs:
                   if stage=='verify' and event=='push':
                       release_event=json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes())
                       release_head=release_event.get('head_commit') or {}
+                      # Exact one-shot release: public native delta 53287051154 passed 19/19.
+                      # Validate merged runtime identity and imports, not previous tests.
+                      if release_head.get('message','').strip()=='006: pin verified H24 material priority delta':
+                          need(release_event.get('before')=='c49ac2be4c44b7e4376abff0fab6dc63985d7151' and release_event.get('after')==release_head.get('id')==e['GITHUB_SHA'] and not release_event.get('forced') and not release_event.get('created') and len(release_event.get('commits',[]))==1 and e['H24_CONTEXT_REF']=='612375d8c96b3f806ba9eaa8094b259fe1ce6e78','H24_MATERIAL_RELEASE_HEAD_HOLD')
+                          load006(False)
+                          package='integrations/snapshot-context-light/v1.1/h24-package.json'
+                          pinned_file(package,package,e['H24_CONTEXT_REF'],'877bed33e08c8c3e97e1dbcfc11151e37ed98ec650198f7ebc7f67af42f16191')
+                          _pkg=json.loads(pathlib.Path(d,package).read_text())
+                          need(_pkg.get('schema')=='h24-package/1' and len(_pkg.get('modules',[]))==25,'H24_PACKAGE_MANIFEST')
+                          for _m in _pkg['modules']:pinned_file(_m['source'],_m['source'],e['H24_CONTEXT_REF'],_m['sha256'])
+                          print('SNAPSHOT_H24_MATERIAL_DELTA_PIN_VERIFIED',flush=True)
+                          return 0
                       if release_head.get('message','').strip()=='Test H24 integration':
                           need(release_event.get('before')=='850301ab675f853eb41432b2efa4336e596a14b2' and release_event.get('after')==release_head.get('id')==e['GITHUB_SHA'] and not release_event.get('forced') and not release_event.get('created') and len(release_event.get('commits',[]))==1,'SCOPE006_RELEASE_HEAD_HOLD')
                           load006(False)
@@ -1217,7 +1229,7 @@ jobs:
                       # the exact operational loading, not the historical
                       # precapture pins above. No provider call or write.
                       load006(False)
-                      pinned_file('integrations/snapshot-context-light/v1.1/h24-package.json','integrations/snapshot-context-light/v1.1/h24-package.json',e['H24_CONTEXT_REF'],'32ec40100172d59f907f9a950c6023e9599bb8b395cabf930f45ed33dc27732f')
+                      pinned_file('integrations/snapshot-context-light/v1.1/h24-package.json','integrations/snapshot-context-light/v1.1/h24-package.json',e['H24_CONTEXT_REF'],'877bed33e08c8c3e97e1dbcfc11151e37ed98ec650198f7ebc7f67af42f16191')
                       # Verify every manifest module at its source path too
                       # (verify-only temp; capture loader still uses dest pins
                       # and never pre-places extra-runtime modules).
