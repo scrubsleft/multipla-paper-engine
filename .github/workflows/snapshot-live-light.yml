@@ -57,7 +57,7 @@ jobs:
           # module (JS static+entrypoint, extra-runtime, python capture).
           # Exact private package commit; pinned_file fails closed
           # (PIN_SCOPE/hash) on any mismatch before capture.
-          H24_CONTEXT_REF: 'e73704f54dc35a0b47f8a974e87d52219cb99f95'
+          H24_CONTEXT_REF: 'e8f4693a705666ce8e666f754d724945578d1782'
           EXPECTED_SLOT_UTC: ${{ inputs.expected_slot_utc }}
           MANUAL_STAGE: ${{ inputs.stage }}
           MANUAL_CONFIRM: ${{ inputs.confirm }}
@@ -218,8 +218,8 @@ jobs:
                           'integrations/moviodds-fast/worker-v3.1.mjs':('integrations/moviodds-fast/worker-v3.1.mjs','49edf85caf4675af6d89824b86de29684067232cfb5443d262fe86520907e87c'),
                           'integrations/snapshot-context-light/v1.0/context-light.mjs':('integrations/snapshot-context-light/v1.0/context-light.mjs','fcc90e653274d9a5fe56567b0e5839d7d9e4b8c1afc69a799b36c1ca8970a404'),
                           'integrations/snapshot-context-light/v1.1/adaptive-context.mjs':('integrations/snapshot-context-light/v1.1/adaptive-context.mjs','a6bc3b2ae77d1ee5f02eb9949775a0b66e93d8589954ee17120acd1e43b47552'),
-                          'integrations/snapshot-context-light/v1.1/schedule-core.mjs':('integrations/snapshot-context-light/v1.1/schedule-core.mjs','b8553b2e717ea46b4e3a23dd6f222d312706d58014f5748730a7ccb65eccf535'),
-                          'integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs':('integrations/snapshot-context-light/v1.1/scheduled-context-online-006.mjs','03b5066ea7f28c540ff1d69a725e746cf793725a9901f602c2a862dc330777e4'),
+                          'integrations/snapshot-context-light/v1.1/schedule-core.mjs':('integrations/snapshot-context-light/v1.1/schedule-core.mjs','acb19e829a00caa9a9b6c0e7983392aa7e4fbfec33088caef0a2156b48557eb3'),
+                          'integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs':('integrations/snapshot-context-light/v1.1/scheduled-context-online-006.mjs','c0f2e1a5dfaa2818fa2cc9b82a22f541d594acd427a3a407da3b53110af2bce0'),
                       }
                       for path,(source,digest) in pins.items():
                           target=pathlib.Path(d,path)
@@ -263,6 +263,17 @@ jobs:
                           need(_pkg.get('schema')=='h24-package/1' and len(_pkg.get('modules',[]))==25,'H24_PACKAGE_MANIFEST')
                           for _m in _pkg['modules']:pinned_file(_m['source'],_m['source'],e['H24_CONTEXT_REF'],_m['sha256'])
                           print('SNAPSHOT_H24_CURRENT_TRAFFIC_PIN_VERIFIED',flush=True)
+                          return 0
+                      # Exact one-shot release: public native delta 53288590327 passed 11/11.
+                      if release_head.get('message','').strip()=='006: pin verified H24 empty scope feedback':
+                          need(release_event.get('before')=='2632169e72de00d02557441d71d57b5b5d3958b8' and release_event.get('after')==release_head.get('id')==e['GITHUB_SHA'] and not release_event.get('forced') and not release_event.get('created') and len(release_event.get('commits',[]))==1 and e['H24_CONTEXT_REF']=='e8f4693a705666ce8e666f754d724945578d1782','H24_EMPTY_FEEDBACK_RELEASE_HEAD_HOLD')
+                          load006(False)
+                          package='integrations/snapshot-context-light/v1.1/h24-package.json'
+                          pinned_file(package,package,e['H24_CONTEXT_REF'],'6d8d76009736511340ae11836b24855931d99e25c96cf0035e1804ab96fe2fb4')
+                          _pkg=json.loads(pathlib.Path(d,package).read_text())
+                          need(_pkg.get('schema')=='h24-package/1' and len(_pkg.get('modules',[]))==25,'H24_PACKAGE_MANIFEST')
+                          for _m in _pkg['modules']:pinned_file(_m['source'],_m['source'],e['H24_CONTEXT_REF'],_m['sha256'])
+                          print('SNAPSHOT_H24_EMPTY_FEEDBACK_PIN_VERIFIED',flush=True)
                           return 0
                       if release_head.get('message','').strip()=='Test H24 integration':
                           need(release_event.get('before')=='850301ab675f853eb41432b2efa4336e596a14b2' and release_event.get('after')==release_head.get('id')==e['GITHUB_SHA'] and not release_event.get('forced') and not release_event.get('created') and len(release_event.get('commits',[]))==1,'SCOPE006_RELEASE_HEAD_HOLD')
@@ -1240,7 +1251,7 @@ jobs:
                       # the exact operational loading, not the historical
                       # precapture pins above. No provider call or write.
                       load006(False)
-                      pinned_file('integrations/snapshot-context-light/v1.1/h24-package.json','integrations/snapshot-context-light/v1.1/h24-package.json',e['H24_CONTEXT_REF'],'35094fa31afd45ab8f864a2c27036b92d239a5ac146bcaab5333518f0a49fcb6')
+                      pinned_file('integrations/snapshot-context-light/v1.1/h24-package.json','integrations/snapshot-context-light/v1.1/h24-package.json',e['H24_CONTEXT_REF'],'6d8d76009736511340ae11836b24855931d99e25c96cf0035e1804ab96fe2fb4')
                       # Verify every manifest module at its source path too
                       # (verify-only temp; capture loader still uses dest pins
                       # and never pre-places extra-runtime modules).
