@@ -1,0 +1,56 @@
+name: Objective delta verification (offline)
+on:
+  push:
+    branches: ['full-objective-006-test-20270102']
+    paths: ['.github/workflows/full-objective-delta-006.yml']
+permissions: {}
+jobs:
+  delta:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Verify isolated private candidate without network
+        shell: bash
+        env:
+          PAPER_DATA_TOKEN: ${{ secrets.PAPER_DATA_TOKEN }}
+          CANDIDATE: '7fedfcffd4d7ecf091a9049a331a52e30c7d5c8c'
+        run: |
+          set -euo pipefail
+          umask 077
+          root="$(mktemp -d)"
+          trap 'rm -rf "$root"' EXIT
+          test -n "$PAPER_DATA_TOKEN"
+          cat >"$root/ask" <<'EOF'
+          #!/bin/sh
+          case "$1" in
+            *Username*) printf '%s\n' x-access-token ;;
+            *Password*) printf '%s\n' "$PAPER_DATA_TOKEN" ;;
+            *) exit 1 ;;
+          esac
+          EOF
+          chmod 700 "$root/ask"
+          export GIT_ASKPASS="$root/ask" GIT_TERMINAL_PROMPT=0
+          cd "$root"
+          git init -q repo
+          cd repo
+          git remote add origin https://github.com/scrubsleft/multipla-paper-data.git
+          git config core.sparseCheckout true
+          git config remote.origin.promisor true
+          git config remote.origin.partialCloneFilter blob:none
+          printf '/integrations/\n' > .git/info/sparse-checkout
+          git fetch -q --depth=1 --filter=blob:none origin "$CANDIDATE" >"$root/fetch.log" 2>&1 || { echo CANDIDATE_FETCH_HOLD; exit 1; }
+          git checkout -q --detach FETCH_HEAD >"$root/checkout.log" 2>&1 || { echo CANDIDATE_CHECKOUT_HOLD; exit 1; }
+          test "$(git rev-parse HEAD)" = "$CANDIDATE"
+          unset PAPER_DATA_TOKEN GIT_ASKPASS GIT_TERMINAL_PROMPT
+          rm -f "$root/ask" "$root/fetch.log" "$root/checkout.log"
+          offline() {
+            sudo unshare --net -- setpriv --reuid "$(id -u)" --regid "$(id -g)" --clear-groups env -i PATH="$PATH" HOME="$root" LANG=C.UTF-8 "$@"
+          }
+          offline node integrations/live-minimal/v1.0/test-full-objective-006.mjs >"$root/result" 2>&1 || { echo RUNNER_DELTA_HOLD; exit 1; }
+          grep -qx FULL_OBJECTIVE_RUNNER_DELTA_OK "$root/result" || { echo RUNNER_MARKER_HOLD; exit 1; }
+          echo FULL_OBJECTIVE_RUNNER_DELTA_OK
+          offline node integrations/snapshot-context-light/v1.1/scheduled-context-online-006.mjs --selftest-full-objective >"$root/result" 2>&1 || { echo H24_DELTA_HOLD; exit 1; }
+          grep -qx FULL_OBJECTIVE_H24_DELTA_OK "$root/result" || { echo H24_MARKER_HOLD; exit 1; }
+          echo FULL_OBJECTIVE_H24_DELTA_OK
+          offline python3 -c 'import json,hashlib,pathlib; p=json.loads(pathlib.Path("integrations/snapshot-context-light/v1.1/h24-package.json").read_text()); assert len(p["modules"])==25; assert all((lambda b,m:len(b)==m["bytes"] and hashlib.sha256(b).hexdigest()==m["sha256"])(pathlib.Path(m["source"]).read_bytes(),m) for m in p["modules"])' >"$root/result" 2>&1 || { echo H24_PACKAGE_HASH_HOLD; exit 1; }
+          echo FULL_OBJECTIVE_PACKAGE_HASH_OK
