@@ -13,7 +13,7 @@ jobs:
       - name: Fetch exact private candidate and run isolated delta checks
         env:
           ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
-          CANDIDATE: 'b5d9736183334992b0f3284aed3fc4805556faab'
+          CANDIDATE: 'fe05bfa6921dedefbe229fa51c765cf1e247ff9f'
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -46,8 +46,8 @@ jobs:
           # No credentials or network in the test process; private stdout/stderr
           # are never exposed. Only an exact synthetic result marker is printed.
           nodebin="$(command -v node)"
-          if ! sudo -n unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups env -i PATH="$PATH" HOME="$stage" TZ=UTC CI=true "$nodebin" ops/test-fast-full-006.mjs >"$stage/test.log" 2>&1; then
+          if ! sudo -n unshare --net -- setpriv --reuid="$(id -u)" --regid="$(id -g)" --clear-groups env -i PATH="$PATH" HOME="$stage" TZ=UTC CI=true "$nodebin" integrations/snapshot-context-light/v1.1/test-fast-full-preparation-006.mjs >"$stage/test.log" 2>&1; then
             echo "TARGETED_TEST_HOLD"; exit 1
           fi
-          grep -Fxq 'OPT_FULL_TARGETED_PASS 13' "$stage/test.log" || { echo "TARGETED_MARKER_HOLD"; exit 1; }
-          echo "OPT_FULL_TARGETED_PASS 13"
+          grep -Fxq 'OPT_H24_TARGETED_PASS 11' "$stage/test.log" || { echo "TARGETED_MARKER_HOLD"; exit 1; }
+          echo "OPT_H24_TARGETED_PASS 11"
