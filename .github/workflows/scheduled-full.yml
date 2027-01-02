@@ -1,36 +1,322 @@
 name: Scheduled FULL
+run-name: Scheduled FULL
+# PAPER_ONLY. One timezone-aware schedule only: 30 slots/day,
+# 07:05..21:35 Europe/Rome. No duplicate UTC entries (winter and
+# summer are the same local grid; DST transitions are at 02:00/03:00,
+# outside the grid). This workflow only creates the exact bootstrap
+# request and the empty "Test <id>" commit; it never triggers the
+# panel. The panel is dispatched by foreground-006 after the receipt
+# for the same id has been re-read.
 "on":
+  schedule:
+    - cron: "5,35 7-21 * * *"
+      timezone: "Europe/Rome"
   workflow_dispatch:
+    inputs:
+      slot:
+        description: "Optional Europe/Rome slot YYYY-MM-DDTHH:MM (05/35, 07-21); empty = manual immediate FULL"
+        required: false
+        type: string
+        default: ""
 permissions:
-  contents: write
-  actions: write
+  contents: read
+  actions: read
+concurrency:
+  group: scheduled-full
+  cancel-in-progress: false
 jobs:
   full:
+    if: >-
+      github.repository == 'scrubsleft/multipla-paper-engine' &&
+      github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
-      - name: Create request, trigger foreground FULL, then paper panel
+      - name: Create slot request and Test commit (no panel, no sportive data in log)
         shell: bash
         env:
           ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
           GH_TOKEN: ${{ github.token }}
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_SLOT: ${{ inputs.slot }}
         run: |
           set -euo pipefail
-          ID=$(openssl rand -hex 16)
-          NOW=$(date -u +%Y-%m-%dT%H:%M:%SZ)
-          PARENT=$(curl -fsSL -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github+json" https://api.github.com/repos/scrubsleft/multipla-paper-data/git/ref/heads/main | python3 -c 'import json,sys; print(json.load(sys.stdin)["object"]["sha"])')
-          BODY=$(python3 -c "import json,sys; print(json.dumps({'schema_version':1,'request_id':sys.argv[1],'created_at':sys.argv[2],'mode':'PAPER_ONLY','command':'FULL','source_workflow':'Scheduled FULL','source_repository':'scrubsleft/multipla-paper-engine','source_ref':'main','source_run_id':'','parent_data_commit':sys.argv[3]},separators=(',',':')))" "$ID" "$NOW" "$PARENT")
-          ENCODED=$(printf '%s' "$BODY" | base64 -w0)
-          curl -fsSL -X PUT -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/requests/$ID.json" -d "{\"message\":\"Request FULL $ID\",\"content\":\"$ENCODED\",\"branch\":\"main\"}" >/dev/null
-          rm -rf /tmp/engine
-          git clone --depth 1 --branch foreground-006 "https://x-access-token:${ACCESS}@github.com/scrubsleft/multipla-paper-engine.git" /tmp/engine
-          cd /tmp/engine
-          echo "$ID" > ops/trigger-006.txt
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add ops/trigger-006.txt
-          git commit -m "Trigger FULL $ID"
-          git push origin HEAD:foreground-006
-          echo "scheduled_full=$ID"
-          echo "Triggering paper-panel"
-          gh workflow run paper-panel.yml --ref main --repo "$GITHUB_REPOSITORY"
+          umask 077
+          python3 - <<'PY'
+          import base64, hashlib, json, os, re, secrets, sys, time
+          import urllib.error, urllib.request
+          from datetime import datetime, timedelta, timezone
+          from zoneinfo import ZoneInfo
+
+          # PURE-BEGIN
+          import hashlib as _hashlib, re as _re
+          from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+          from zoneinfo import ZoneInfo
+          hashlib, re, datetime, timedelta, timezone = _hashlib, _re, _dt, _td, _tz
+          ROME = ZoneInfo("Europe/Rome")
+          SLOT_HOURS = range(7, 22)          # 07..21 inclusive
+          SLOT_MINUTES = (5, 35)
+          GRACE_SECONDS = 25 * 60            # stale slot: next slot wins
+          RESUME_SECONDS = 10 * 60           # bootstrap freshness is 15m
+          ID_RE = re.compile(r"^[a-f0-9]{32}$")
+          SHA_RE = re.compile(r"^[a-f0-9]{40}$")
+          REQUEST_KEYS = {"command", "engine_parent", "id", "mode", "requested_utc"}
+
+          def slot_grid(day):
+              return [datetime(day.year, day.month, day.day, h, m, tzinfo=ROME)
+                      for h in SLOT_HOURS for m in SLOT_MINUTES]
+
+          def floor_slot(now_utc):
+              local = now_utc.astimezone(ROME)
+              slots_all = slot_grid(local.date() - timedelta(days=1)) + slot_grid(local.date())
+              past = [s for s in slots_all if s <= local]
+              return past[-1] if past else None
+
+          def slot_key(slot):
+              return slot.isoformat()
+
+          def slot_id(slot):
+              material = "PAPER_ONLY|FULL|scheduled-full|Europe/Rome|" + slot_key(slot)
+              return hashlib.sha256(material.encode()).hexdigest()[:32]
+
+          def parse_slot_input(text):
+              slot = datetime.strptime(text.strip(), "%Y-%m-%dT%H:%M").replace(tzinfo=ROME)
+              if slot.hour not in SLOT_HOURS or slot.minute not in SLOT_MINUTES:
+                  raise ValueError("slot off grid")
+              # Reject nonexistent/ambiguous local times (grid is outside
+              # the 02:00-03:00 transition, so this is a hard guard).
+              roundtrip = slot.astimezone(timezone.utc).astimezone(ROME)
+              if roundtrip.replace(tzinfo=None) != slot.replace(tzinfo=None):
+                  raise ValueError("slot not a valid Europe/Rome time")
+              return slot
+
+          def slot_state(slot, now_utc):
+              age = (now_utc - slot.astimezone(timezone.utc)).total_seconds()
+              if age < 0:
+                  return "HOLD_SLOT_FUTURE"
+              if age > GRACE_SECONDS:
+                  return "HOLD_SLOT_EXPIRED"
+              return "SLOT_OPEN"
+
+          def valid_request(req, rid):
+              if not isinstance(req, dict) or set(req) != REQUEST_KEYS:
+                  return False
+              if req.get("id") != rid or not ID_RE.match(rid):
+                  return False
+              if req.get("command") != "FULL" or req.get("mode") != "PAPER_ONLY":
+                  return False
+              if not SHA_RE.match(str(req.get("engine_parent", ""))):
+                  return False
+              try:
+                  datetime.strptime(req["requested_utc"], "%Y-%m-%dT%H:%M:%SZ")
+              except Exception:
+                  return False
+              return True
+
+          def h24_preceding(slot):
+              """H24 capture slots (UTC :03/:33) preceding a FULL slot
+              (:05/:35 local = same UTC minute): the :03/:33 capture
+              two minutes before, then the previous :53/:23. Receipt
+              recorded_utc is typically slot+110..133s, so the :03
+              receipt may land just after the FULL trigger; the FULL
+              does not gate on it (H24 has real gaps, e.g. a skipped
+              slot must not skip the FULL) and bootstrap freshness is
+              fail-closed on live data. This is evidence only."""
+              base = slot.astimezone(timezone.utc)
+              out = []
+              for delta in (2, 12):
+                  t = base - timedelta(minutes=delta)
+                  out.append((t.strftime("%Y-%m-%d"), t.strftime("%H%M")))
+              return out
+
+          def decide(existing, head_sha, head_message, rid, now_utc):
+              """Pure dedup/conflict decision. Never force, never new id
+              for the same slot."""
+              if head_message == "Test " + rid:
+                  return "DEDUP_ALREADY_TRIGGERED"
+              if existing is None:
+                  return "CREATE_AND_TRIGGER"
+              if not valid_request(existing, rid):
+                  return "HOLD_REQUEST_INVALID"
+              if head_sha != existing["engine_parent"]:
+                  return "HOLD_PARENT_CONFLICT"
+              requested = datetime.strptime(
+                  existing["requested_utc"], "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+              if (now_utc - requested).total_seconds() > RESUME_SECONDS:
+                  return "HOLD_STALE_REQUEST"
+              return "RESUME_TRIGGER"
+          # PURE-END
+
+          ENGINE = "https://api.github.com/repos/scrubsleft/multipla-paper-engine"
+          DATA = "https://api.github.com/repos/scrubsleft/multipla-paper-data"
+
+          def call(base, path, token, method="GET", body=None, timeout=15):
+              req = urllib.request.Request(
+                  base + path, method=method,
+                  data=json.dumps(body).encode() if body is not None else None,
+                  headers={"Authorization": "Bearer " + token,
+                           "Accept": "application/vnd.github+json",
+                           "Content-Type": "application/json",
+                           "X-GitHub-Api-Version": "2022-11-28"})
+              try:
+                  with urllib.request.urlopen(req, timeout=timeout) as resp:
+                      raw = resp.read()
+                      return resp.status, json.loads(raw) if raw else {}
+              except urllib.error.HTTPError as e:
+                  return e.code, {}
+              except Exception:
+                  return 0, {}
+
+          def get_retry(base, path, token):
+              for i in range(3):
+                  status, payload = call(base, path, token)
+                  if status == 200:
+                      return payload
+                  if status == 404:
+                      return None
+                  time.sleep(1 + i)
+              raise SystemExit("HOLD_API_READ")
+
+          def emit(state, rid="-", slot="-", code=0):
+              # Public log/summary: slot, id and state only. The id is
+              # already public in the Test commit message. No request
+              # body, receipt or sportive data.
+              print(f"state={state} slot={slot} id={rid}")
+              summary = os.environ.get("GITHUB_STEP_SUMMARY")
+              if summary:
+                  with open(summary, "a") as fh:
+                      fh.write(f"Scheduled FULL: `{state}` slot `{slot}` id `{rid}`\n")
+              raise SystemExit(code)
+
+          access = os.environ["ACCESS"]
+          print("::add-mask::" + access)
+          now = datetime.now(timezone.utc).replace(microsecond=0)
+          event = os.environ.get("EVENT_NAME", "")
+          slot_text = (os.environ.get("INPUT_SLOT") or "").strip()
+          manual_random = False
+          if event == "schedule":
+              slot = floor_slot(now)
+              if slot is None or slot_state(slot, now) != "SLOT_OPEN":
+                  emit("HOLD_SLOT_EXPIRED", slot=slot_key(slot) if slot else "-")
+              rid = slot_id(slot)
+          elif slot_text:
+              try:
+                  slot = parse_slot_input(slot_text)
+              except Exception:
+                  emit("HOLD_SLOT_INVALID", code=1)
+              state = slot_state(slot, now)
+              if state != "SLOT_OPEN":
+                  emit(state, rid=slot_id(slot), slot=slot_key(slot), code=1)
+              rid = slot_id(slot)
+          else:
+              slot = None
+              manual_random = True
+              rid = secrets.token_hex(16)
+          slot_label = slot_key(slot) if slot else "manual"
+
+          # Overlap evidence, never a gate: metadata-only presence of
+          # the preceding H24 receipts. Missing/unknown does not delay
+          # or skip the FULL; H24 commits interleaving on main are
+          # handled by per-id request/claim/receipt files.
+          if slot is not None:
+              h24_state = "unknown"
+              for day, hhmm in h24_preceding(slot):
+                  code, _ = call(
+                      DATA,
+                      f"/contents/data/live/snapshot_context_light/{day}"
+                      f"/slots/{hhmm}.json?ref=main",
+                      access, timeout=3)
+                  if code == 200:
+                      h24_state = f"present_{hhmm}"
+                      break
+                  if code == 404:
+                      h24_state = "missing"
+              print(f"h24_preceding={h24_state} slot={slot_label} id={rid}")
+
+          # Overlap guard: a foreground FULL already queued/running owns
+          # the branch and the bootstrap freshness window. Queueing a
+          # second Test commit would only go stale (15m) or cancel the
+          # pending run, so this slot is skipped, not stacked.
+          gh = os.environ.get("GH_TOKEN", "")
+          if gh:
+              for status in ("in_progress", "queued", "waiting", "pending"):
+                  payload = get_retry(
+                      ENGINE,
+                      f"/actions/workflows/foreground-006.yml/runs?status={status}&per_page=1",
+                      gh)
+                  if payload and payload.get("total_count", 0) > 0:
+                      emit("HOLD_OVERLAP", rid=rid, slot=slot_label,
+                           code=1 if manual_random else 0)
+
+          def head():
+              ref = get_retry(ENGINE, "/git/ref/heads/foreground-006", access)
+              if not ref:
+                  emit("HOLD_BRANCH_MISSING", rid=rid, slot=slot_label, code=1)
+              sha = ref["object"]["sha"]
+              commit = get_retry(ENGINE, f"/git/commits/{sha}", access)
+              return sha, commit["tree"]["sha"], commit.get("message", "").strip()
+
+          def existing_request():
+              payload = get_retry(DATA, f"/contents/ops/requests/{rid}.json?ref=main", access)
+              if payload is None:
+                  return None
+              try:
+                  return json.loads(base64.b64decode(payload["content"]))
+              except Exception:
+                  return {"invalid": True}
+
+          for _attempt in range(2):
+              head_sha, tree_sha, head_message = head()
+              existing = existing_request()
+              action = decide(existing, head_sha, head_message, rid, now)
+              if action == "DEDUP_ALREADY_TRIGGERED":
+                  emit(action, rid=rid, slot=slot_label)
+              if action.startswith("HOLD_"):
+                  # Parent conflict = another FULL/manual moved the
+                  # branch: expected overlap, slot skipped. Anything
+                  # else is a visible HOLD.
+                  emit(action, rid=rid, slot=slot_label,
+                       code=0 if action == "HOLD_PARENT_CONFLICT" and not manual_random else 1)
+              if action == "CREATE_AND_TRIGGER":
+                  requested = now.strftime("%Y-%m-%dT%H:%M:%SZ")
+                  body = {"command": "FULL", "engine_parent": head_sha,
+                          "id": rid, "mode": "PAPER_ONLY",
+                          "requested_utc": requested}
+                  encoded = base64.b64encode(json.dumps(
+                      body, sort_keys=True, separators=(",", ":")).encode()).decode()
+                  status, _ = call(DATA, f"/contents/ops/requests/{rid}.json", access,
+                                   method="PUT",
+                                   body={"message": f"Request FULL {rid}",
+                                         "content": encoded, "branch": "main"})
+                  if status not in (200, 201):
+                      # Create-only race or lost response: re-read and
+                      # let decide() classify; never overwrite, never
+                      # mint a second id for this slot.
+                      continue
+                  existing = body
+              # Empty Test commit: same tree, single parent = engine_parent,
+              # message exactly "Test <id>", committer time >= requested_utc.
+              trigger_now = datetime.now(timezone.utc).replace(microsecond=0)
+              stamp = trigger_now.strftime("%Y-%m-%dT%H:%M:%SZ")
+              ident = {"name": "github-actions[bot]",
+                       "email": "41898282+github-actions[bot]@users.noreply.github.com",
+                       "date": stamp}
+              status, created = call(ENGINE, "/git/commits", access, method="POST",
+                                     body={"message": f"Test {rid}", "tree": tree_sha,
+                                           "parents": [existing["engine_parent"]],
+                                           "author": ident, "committer": ident})
+              if status not in (200, 201) or not SHA_RE.match(str(created.get("sha", ""))):
+                  emit("HOLD_TEST_COMMIT", rid=rid, slot=slot_label, code=1)
+              status, _ = call(ENGINE, "/git/refs/heads/foreground-006", access,
+                               method="PATCH",
+                               body={"sha": created["sha"], "force": False})
+              new_head, _tree, new_message = head()
+              if new_message == f"Test {rid}" and new_head == created["sha"]:
+                  emit("TRIGGERED", rid=rid, slot=slot_label)
+              if status in (200, 201):
+                  emit("HOLD_REF_VERIFY", rid=rid, slot=slot_label, code=1)
+              # Non-fast-forward / lost response: branch moved under us.
+              emit("HOLD_PARENT_CONFLICT", rid=rid, slot=slot_label,
+                   code=0 if not manual_random else 1)
+          emit("HOLD_REQUEST_RACE", rid=rid, slot=slot_label, code=1)
+          PY

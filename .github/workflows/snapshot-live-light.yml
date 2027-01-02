@@ -57,7 +57,7 @@ jobs:
           # module (JS static+entrypoint, extra-runtime, python capture).
           # Exact private package commit; pinned_file fails closed
           # (PIN_SCOPE/hash) on any mismatch before capture.
-          H24_CONTEXT_REF: '85b0399b729046a922e05d1e728946d8a170c4a7'
+          H24_CONTEXT_REF: 'c3a62e24176f6a503adb7968ec8a51a4e8b8e55d'
           EXPECTED_SLOT_UTC: ${{ inputs.expected_slot_utc }}
           MANUAL_STAGE: ${{ inputs.stage }}
           MANUAL_CONFIRM: ${{ inputs.confirm }}
@@ -219,7 +219,7 @@ jobs:
                           'integrations/snapshot-context-light/v1.0/context-light.mjs':('integrations/snapshot-context-light/v1.0/context-light.mjs','fcc90e653274d9a5fe56567b0e5839d7d9e4b8c1afc69a799b36c1ca8970a404'),
                           'integrations/snapshot-context-light/v1.1/adaptive-context.mjs':('integrations/snapshot-context-light/v1.1/adaptive-context.mjs','4e4fa099d9330fcc28beddd0141fd5c9fbb08270b346080f48c7ec8a4b14d01b'),
                           'integrations/snapshot-context-light/v1.1/schedule-core.mjs':('integrations/snapshot-context-light/v1.1/schedule-core.mjs','664d0dd673bc7b6974e66a49412a31e7917773269a74a5f7d88990cfa79dc1e8'),
-                          'integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs':('integrations/snapshot-context-light/v1.1/scheduled-context-online-006.mjs','414b69f203471b24ecedff493fabde3d9773a49fca13dc6127014f9aa0088082'),
+                          'integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs':('integrations/snapshot-context-light/v1.1/scheduled-context-online-006.mjs','2eda0c3d6ad65361b88c8e5598c037a5127ed2d879ae434bc7f1708fc94f761f'),
                       }
                       for path,(source,digest) in pins.items():
                           target=pathlib.Path(d,path)
@@ -428,7 +428,7 @@ jobs:
                   registry_candidate_ref=e['H24_CONTEXT_REF'] # P1 TER package ref; registry digest unchanged
                   if recovery_candidate:
                       ch=tp=registry_candidate_ref
-                      hd='7cfaafcda9cf72055040eae1a470ff9539e4a7b35874353858fe141e43b4b10a' # P1 TER package h24 digest
+                      hd='ae3c78cb3041d466a3be029e436fb20f1cbd68e34b3922acbcc02b974a6a8067' # P1 TER package h24 digest
                       td='6d1a9983618889477d3a9b5a501cb41fab7f378ea87ad0cce0323cd8477bdc64' # P1 TER package test_h24 digest
                       h24_test_count=116
                       pinned_file('competition-registry.json','integrations/snapshot-context-light/v1.1/competition-registry.json',registry_candidate_ref,'9038f36f5495ec60aa595ac9e7c0a2f10762fcfa68af08651fd253b84674a970')
@@ -481,8 +481,8 @@ jobs:
                   terminal_claim_enabled=evolution_verify
                   if terminal_claim_enabled:
                       terminal_claim_ref=e['H24_CONTEXT_REF'] # P1 TER package ref; pilot/h24/test digests unchanged
-                      pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',terminal_claim_ref,'28f27c65c5ec124b2f9040a1983354fbea4da381a1c26816743e14715ef6c9c5')
-                      pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',terminal_claim_ref,'7cfaafcda9cf72055040eae1a470ff9539e4a7b35874353858fe141e43b4b10a')
+                      pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',terminal_claim_ref,'f7c4fa780f9c1eea05ae4e54dfa775ec1efed7c7c6fbc60dc24b4dc548342384')
+                      pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',terminal_claim_ref,'ae3c78cb3041d466a3be029e436fb20f1cbd68e34b3922acbcc02b974a6a8067')
                       pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',terminal_claim_ref,'6d1a9983618889477d3a9b5a501cb41fab7f378ea87ad0cce0323cd8477bdc64')
                       h24_test_count=171
                   elif stage=='capture':
@@ -1217,7 +1217,7 @@ jobs:
                       # the exact operational loading, not the historical
                       # precapture pins above. No provider call or write.
                       load006(False)
-                      pinned_file('integrations/snapshot-context-light/v1.1/h24-package.json','integrations/snapshot-context-light/v1.1/h24-package.json',e['H24_CONTEXT_REF'],'b127ab6f50bbd7fad1ad059ab24bc7f19b97dce0452c0494165bd34f3cd64009')
+                      pinned_file('integrations/snapshot-context-light/v1.1/h24-package.json','integrations/snapshot-context-light/v1.1/h24-package.json',e['H24_CONTEXT_REF'],'4ac808a57094bf2f1109582ca4569ace7f85fd1e94a3fa88690f238d669db485')
                       # Verify every manifest module at its source path too
                       # (verify-only temp; capture loader still uses dest pins
                       # and never pre-places extra-runtime modules).

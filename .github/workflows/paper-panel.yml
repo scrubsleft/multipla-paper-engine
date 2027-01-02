@@ -1,13 +1,137 @@
 name: Paper panel
 run-name: Paper panel
+# PAPER_ONLY. No cron: the panel renders once after a FULL receipt
+# (dispatched by foreground-006 with receipt_id + source_run_id) or
+# on manual dispatch. Verify (re-read receipt by id) and render are
+# separate jobs; render re-reads all receipts through ops/panel.mjs.
+# FINISH/HOLD and zero-confirmation receipts render normally.
+# Email: one per completed automatic FULL slot only (post-receipt,
+# receipt re-read by ops/notify-email.py, max 30/day, dedup ledger);
+# manual renders never email. Recipient is the NOTIFY_TO secret,
+# never printed. Public log: receipt id/run/state only.
 "on":
   workflow_dispatch:
+    inputs:
+      receipt_id:
+        description: "Receipt id (32 hex) for post-receipt render; empty = manual render"
+        required: false
+        type: string
+        default: ""
+      source_run_id:
+        description: "Foreground run id that produced the receipt"
+        required: false
+        type: string
+        default: ""
+      trigger:
+        description: "post-receipt or manual"
+        required: false
+        type: choice
+        options: [manual, post-receipt]
+        default: manual
 permissions: {}
 concurrency:
   group: paper-panel
   cancel-in-progress: false
 jobs:
-  panel:
+  verify:
+    if: >-
+      github.repository == 'scrubsleft/multipla-paper-engine' &&
+      github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      receipt_id: ${{ steps.verify.outputs.receipt_id }}
+      state: ${{ steps.verify.outputs.state }}
+    steps:
+      - name: Re-read receipt by id
+        id: verify
+        shell: bash
+        env:
+          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
+          RECEIPT_ID: ${{ inputs.receipt_id }}
+          SOURCE_RUN_ID: ${{ inputs.source_run_id }}
+          TRIGGER: ${{ inputs.trigger }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import base64, json, os, re
+          import urllib.error, urllib.request
+
+          # PURE-BEGIN
+          import re
+          ID_RE = re.compile(r"^[a-f0-9]{32}$")
+
+          def panel_decision(trigger, rid, source_run, receipt_meta, claim, status):
+              if trigger == "post-receipt" and not rid:
+                  return "HOLD_RECEIPT_ID_MISSING"
+              if not rid:
+                  return "RENDER_MANUAL"
+              if not ID_RE.match(rid):
+                  return "HOLD_RECEIPT_ID_INVALID"
+              if not receipt_meta or receipt_meta.get("type") != "file":
+                  return "HOLD_NO_RECEIPT"
+              if receipt_meta.get("path") != f"ops/receipts/{rid}.json":
+                  return "HOLD_RECEIPT_MISMATCH"
+              proofs = [p for p in (claim, status)
+                        if isinstance(p, dict) and p.get("id") == rid]
+              if not proofs:
+                  return "HOLD_STATUS_MISMATCH"
+              if source_run and not any(
+                      str(p.get("run", "")) == str(source_run) for p in proofs):
+                  return "HOLD_RUN_MISMATCH"
+              # HOLD state and zero confirmations are a result. Status
+              # telemetry is best-effort; receipt+claim is the proof.
+              return "RENDER_POST_RECEIPT"
+          # PURE-END
+
+          DATA = "https://api.github.com/repos/scrubsleft/multipla-paper-data"
+
+          def call(path, token):
+              req = urllib.request.Request(
+                  DATA + path,
+                  headers={"Authorization": "Bearer " + token,
+                           "Accept": "application/vnd.github+json",
+                           "X-GitHub-Api-Version": "2022-11-28"})
+              try:
+                  with urllib.request.urlopen(req, timeout=15) as resp:
+                      return resp.status, json.loads(resp.read())
+              except urllib.error.HTTPError as e:
+                  return e.code, {}
+              except Exception:
+                  return 0, {}
+
+          access = os.environ["ACCESS"]
+          print("::add-mask::" + access)
+          rid = (os.environ.get("RECEIPT_ID") or "").strip()
+          source_run = (os.environ.get("SOURCE_RUN_ID") or "").strip()
+          trigger = (os.environ.get("TRIGGER") or "manual").strip()
+          meta = claim = status = None
+          if rid and ID_RE.match(rid):
+              # Metadata re-read only; receipt body stays private and
+              # is consumed by ops/panel.mjs in the render job.
+              code, payload = call(f"/contents/ops/receipts/{rid}.json?ref=main", access)
+              meta = payload if code == 200 else None
+              for kind in ("claims", "status"):
+                  code, payload = call(f"/contents/ops/{kind}/{rid}.json?ref=main", access)
+                  if code == 200:
+                      try:
+                          parsed = json.loads(base64.b64decode(payload["content"]))
+                      except Exception:
+                          parsed = None
+                      if kind == "claims":
+                          claim = parsed
+                      else:
+                          status = parsed
+          decision = panel_decision(trigger, rid, source_run, meta, claim, status)
+          print(f"state={decision} id={rid or '-'} run={source_run or '-'}")
+          if decision.startswith("HOLD_"):
+              raise SystemExit(1)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"receipt_id={rid}\nstate={decision}\n")
+          PY
+  render:
+    needs: verify
     if: >-
       github.repository == 'scrubsleft/multipla-paper-engine' &&
       github.event.repository.private == false
@@ -19,46 +143,43 @@ jobs:
         env:
           ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
           MOVIODDS_API_KEY: ${{ secrets.MOVIODDS_API_KEY }}
-          SMTP_USER: ${{ secrets.SMTP_USER }}
-          SMTP_PASS: ${{ secrets.SMTP_PASS }}
-          NOTIFY_TO: dav.dimauro@gmail.com
+          PAPER_RECEIPT_ID: ${{ needs.verify.outputs.receipt_id }}
+          PAPER_PANEL_STATE: ${{ needs.verify.outputs.state }}
         run: |
           set -euo pipefail
           umask 077
+          echo "::add-mask::$ACCESS"
+          echo "state=${PAPER_PANEL_STATE} id=${PAPER_RECEIPT_ID:--}"
           curl -fsSL -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github.raw+json" "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/panel.mjs?ref=main" -o panel.mjs
           node panel.mjs
-      - name: Notify paper outcomes by email
-        continue-on-error: true
+      - name: Skip panel email (manual render never emails)
+        if: inputs.trigger != 'post-receipt'
+        shell: bash
+        run: echo "state=EMAIL_SKIP_MANUAL"
+      - name: Email completed automatic FULL slot (receipt re-read, dedup ledger)
+        if: inputs.trigger == 'post-receipt'
         shell: bash
         env:
           ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
           RESEND_API_KEY: ${{ secrets.RESEND_API_KEY }}
-          NOTIFY_TO: dav.dimauro@gmail.com
+          NOTIFY_TO: ${{ secrets.NOTIFY_TO }}
+          NOTIFY_TRIGGER: ${{ inputs.trigger }}
+          NOTIFY_RECEIPT_ID: ${{ needs.verify.outputs.receipt_id }}
+          NOTIFY_SOURCE_RUN_ID: ${{ inputs.source_run_id }}
         run: |
           set -euo pipefail
           umask 077
-          if ! curl -fsSL -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github.raw+json" "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/data/live/paper_outcomes.json?ref=main" -o paper_outcomes.json; then
-            echo "paper_outcomes.json not available; skipping email notification"
-            exit 0
-          fi
-          curl -fsSL -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github.raw+json" "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/notify-email.py?ref=main" -o notify-email.py
-          curl -fsSL -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github.raw+json" "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/notify-state.json?ref=main" -o notify-state.json || echo '{}' > notify-state.json
+          echo "::add-mask::$ACCESS"
+          echo "::add-mask::$RESEND_API_KEY"
+          echo "::add-mask::$NOTIFY_TO"
+          base="https://api.github.com/repos/scrubsleft/multipla-paper-data/contents"
+          curl -fsSL -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github.raw+json" "$base/data/live/paper_outcomes.json?ref=main" -o paper_outcomes.json
+          curl -fsSL -H "Authorization: Bearer $ACCESS" -H "Accept: application/vnd.github.raw+json" "$base/ops/notify-email.py?ref=main" -o notify-email.py
+          # notify-email.py is the sole writer of ops/notify-state.json:
+          # it re-reads request/claim/receipt for this id, proves the
+          # automatic slot, persists the frozen outbox intent with
+          # readback before the provider call, and records the
+          # provider id. No state download/upload here and no
+          # fallback: an email failure is a red run, and a
+          # retry replays the same payload + idempotency key.
           python3 notify-email.py paper_outcomes.json notify-state.json
-          python3 - <<'PY'
-          import base64, json, os, urllib.error, urllib.request
-          url = "https://api.github.com/repos/scrubsleft/multipla-paper-data/contents/ops/notify-state.json"
-          headers = {"Authorization": f"Bearer {os.environ['ACCESS']}", "Accept": "application/vnd.github+json"}
-          sha = None
-          try:
-              with urllib.request.urlopen(urllib.request.Request(url, headers=headers)) as response:
-                  sha = json.load(response).get("sha")
-          except urllib.error.HTTPError as error:
-              if error.code != 404:
-                  raise
-          payload = {"message": "Update paper email notification state", "content": base64.b64encode(open("notify-state.json", "rb").read()).decode()}
-          if sha:
-              payload["sha"] = sha
-          request = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={**headers, "Content-Type": "application/json"}, method="PUT")
-          with urllib.request.urlopen(request) as response:
-              print("notify-state.json updated", response.status)
-          PY
