@@ -53,7 +53,11 @@ jobs:
           EVENT_SCHEDULE: ${{ github.event.schedule }}
           # Switch to render only in the same revision that removes the capture cron.
           H24_TIMER: 'render'
-          H24_CONTEXT_REF: '335dcec1d83ebf0296fb51d1f4b103f02652b7a4'
+          # P1 TER: single private H24 package ref for every operational
+          # module (JS static+entrypoint, extra-runtime, python capture).
+          # Exact private package commit; pinned_file fails closed
+          # (PIN_SCOPE/hash) on any mismatch before capture.
+          H24_CONTEXT_REF: '57dcef7c7748975e5aa5ed6ea9c716655cb3d543'
           EXPECTED_SLOT_UTC: ${{ inputs.expected_slot_utc }}
           MANUAL_STAGE: ${{ inputs.stage }}
           MANUAL_CONFIRM: ${{ inputs.confirm }}
@@ -192,42 +196,47 @@ jobs:
                       need(hashlib.sha1(b'blob '+str(len(raw)).encode()+b'\0'+raw).hexdigest()==f['sha'],'PRIVATE_SOURCE_BLOB')
                       out=pathlib.Path(d,filename);out.parent.mkdir(parents=True,exist_ok=True);out.write_bytes(raw)
                   # 006: same bounded H24 capture. No release manifest or collector activation.
-                  soccer_stats_ref='8cc8cb9b22f3c8191965b69fcf01121314ee2fcf'
-                  tracker_ref006='b7ab03bdc083a2d1cb81e4fc34f9866e78f8f6b8'
+                  # P1 TER coherent H24 package: every operational JS module
+                  # from the single H24_CONTEXT_REF, exact sha256 pins, no
+                  # private code in this public workflow. Extra-runtime
+                  # modules (online-006/official-*) are fetched by the
+                  # entrypoint itself from the same ref with embedded
+                  # digests (write flag wx) and are not pre-placed here.
                   def load006(delta_only):
                       pins={
-                          'integrations/live-analysis-quality/v1.0/analysis-quality.mjs':'e71f72080cf251d3dfeca22be72226f3c7fc9b48d63e4fc4c18822bad7d693e4',
-                          'integrations/live-audit-010/controls.mjs':'8f8473b338b00f37ce0aa9c3a23b74b2e4449ba7bb0318e042e8a267d87d8db0',
-                          'integrations/live-decision-lock/v1.0/decision-lock.mjs':'37529ad67d91d8e6df649f9fbcdc7db3df9dc5dc17887bdf47d638e887126f44',
-                          'integrations/live-evolutivo/evolution.mjs':'77803a46fecd04ec259d7db9fd64026c7f6d7ebd68ee7b16592e9730651574da',
-                          'integrations/live-fast-check/checks.mjs':'ad5485d902bd1616b19f9866eb047f426fb9671f71262f1a8235ca2b68442f29',
-                          'integrations/live-minimal/v1.0/minimal.mjs':'be525cf069690f35d1a3c191c0f3b5ad84019c71c3843bd1d70a96707e6c4855',
-                          'integrations/live-rapid-priority/v1.0/priority-rapid.mjs':'b233089059ae1a33cdcd9e46ecc0e73fe8128af274e068610890267d2f56569e',
-                          'integrations/live-time-safe/v1.0/time-safe.mjs':'f78ee10b267ff5c910b9421824cf8709a4c196b765c16d30c23090162eea05c3',
-                          'integrations/moviodds-fast/worker-v3.1.mjs':'49edf85caf4675af6d89824b86de29684067232cfb5443d262fe86520907e87c',
-                          'integrations/snapshot-context-light/v1.0/context-light.mjs':'d33e97d76be6123e93c82839dddd34207e07893a0d9075d65dd21d81b09c09e7',
-                          'integrations/snapshot-context-light/v1.1/adaptive-context.mjs':'4d1ab311d654de5d684d6a30cc3828a9b7a1fa7590201c5137c2f77685eb2809',
-                          'integrations/snapshot-context-light/v1.1/schedule-core.mjs':'77ea913a7b9f5547b532494d1ad8fb192364788066e726209ba3baf78a0e08a3',
-                          'integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs':'0d86380e1bb0297b571ce7dbe4a634134d96552f966ef05a259c640d2a2dc113',
+                          'integrations/live-analysis-quality/v1.0/analysis-quality.mjs':('integrations/live-analysis-quality/v1.0/analysis-quality.mjs','e71f72080cf251d3dfeca22be72226f3c7fc9b48d63e4fc4c18822bad7d693e4'),
+                          'integrations/live-audit-010/controls.mjs':('integrations/live-audit-010/controls.mjs','fd44b74aac9c87d3f6776086382742e5d4d75e47cd2612b7da7855014109fa1d'),
+                          'integrations/live-decision-lock/v1.0/decision-lock.mjs':('integrations/live-decision-lock/v1.0/decision-lock.mjs','37529ad67d91d8e6df649f9fbcdc7db3df9dc5dc17887bdf47d638e887126f44'),
+                          'integrations/live-evolutivo/evolution.mjs':('integrations/live-evolutivo/evolution.mjs','77803a46fecd04ec259d7db9fd64026c7f6d7ebd68ee7b16592e9730651574da'),
+                          'integrations/live-fast-check/checks.mjs':('integrations/live-fast-check/checks.mjs','717a26b74ff42023e3571482ffc103072bcf27f07853bd5f21595eab252eb7a5'),
+                          'integrations/live-minimal/v1.0/minimal.mjs':('integrations/live-minimal/v1.0/minimal.mjs','1258f88cbbed35bbcec80186f142cdfe13047b670ed992e7799d2fa63c1b2361'),
+                          'integrations/live-minimal/v1.0/ops-guard-006.mjs':('integrations/live-minimal/v1.0/ops-guard-006.mjs','01ccc723314e906b0268e5de5e0623c417fa1eaa2b64f498437768253d438013'),
+                          'integrations/live-minimal/v1.0/selection-006.mjs':('integrations/live-minimal/v1.0/selection-006.mjs','31142bd38ec640c8e26f1b15f5d256b7a7f5a434111e6a7fff2f780cb56a49fd'),
+                          'integrations/live-rapid-priority/v1.0/priority-rapid.mjs':('integrations/live-rapid-priority/v1.0/priority-rapid.mjs','212a1affd317d6f85c427f67c19e97e954c08897efbbd97c25d356823c86cc38'),
+                          'integrations/live-time-safe/v1.0/time-safe.mjs':('integrations/live-time-safe/v1.0/time-safe.mjs','f78ee10b267ff5c910b9421824cf8709a4c196b765c16d30c23090162eea05c3'),
+                          'integrations/moviodds-fast/worker-v3.1.mjs':('integrations/moviodds-fast/worker-v3.1.mjs','49edf85caf4675af6d89824b86de29684067232cfb5443d262fe86520907e87c'),
+                          'integrations/snapshot-context-light/v1.0/context-light.mjs':('integrations/snapshot-context-light/v1.0/context-light.mjs','fe89c51860ac0b0c8884a29ecfa5ab41488acfff5589e40765aed1cccebccff5'),
+                          'integrations/snapshot-context-light/v1.1/adaptive-context.mjs':('integrations/snapshot-context-light/v1.1/adaptive-context.mjs','a480f9804eca12927598c7dee87f091d00a60d80c568dad348e2aaf016b31ceb'),
+                          'integrations/snapshot-context-light/v1.1/schedule-core.mjs':('integrations/snapshot-context-light/v1.1/schedule-core.mjs','fa0666bbb04507a4e9e1aea49f0614b02d4597ac36b5048803c501001fed019e'),
+                          'integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs':('integrations/snapshot-context-light/v1.1/scheduled-context-online-006.mjs','0d86380e1bb0297b571ce7dbe4a634134d96552f966ef05a259c640d2a2dc113'),
                       }
-                      for path,digest in pins.items():
+                      for path,(source,digest) in pins.items():
                           target=pathlib.Path(d,path)
                           if not target.is_file() or hashlib.sha256(target.read_bytes()).hexdigest()!=digest:
-                              source_ref=tracker_ref006 if path in ('integrations/moviodds-fast/worker-v3.1.mjs','integrations/live-minimal/v1.0/minimal.mjs') else (soccer_stats_ref if path=='integrations/snapshot-context-light/v1.1/schedule-core.mjs' else 'd0be4bafdfab20f2697298a288d0688e485dae0a')
-                              if path.endswith('/scheduled-context-h24.mjs'):
-                                  pinned_file(path,path.replace('-h24.mjs','-online-006.mjs'),e['H24_CONTEXT_REF'],digest)
-                              else:
-                                  pinned_file(path,path,source_ref,digest)
+                              pinned_file(path,source,e['H24_CONTEXT_REF'],digest)
                       env006={'PATH':e.get('PATH','/usr/bin:/bin'),'HOME':d,'LANG':'C.UTF-8'}
                       check=subprocess.run(['node','--check','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs'],cwd=d,env=env006,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,timeout=12)
                       need(check.returncode==0,'SCOPE006_SYNTAX')
+                      probe006='import {planSlot,planAdaptiveContext} from "./integrations/snapshot-context-light/v1.1/adaptive-context.mjs";import {dispatchSpecs,provisionalRows,quoteOverflowRows,finalizedQuoteProof,completionSlotMode} from "./integrations/snapshot-context-light/v1.1/schedule-core.mjs";import {openSnapPreparation,openExecutionPass} from "./integrations/live-minimal/v1.0/minimal.mjs";if([planSlot,planAdaptiveContext,dispatchSpecs,provisionalRows,quoteOverflowRows,finalizedQuoteProof,completionSlotMode,openSnapPreparation,openExecutionPass].some(x=>typeof x!=="function"))process.exit(1);console.log("SNAPSHOT_H24_PACKAGE_IMPORT_OK");'
+                      imported006=subprocess.run(['node','--input-type=module','-e',probe006],cwd=d,env=env006,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
+                      need(imported006.returncode==0 and imported006.stdout.strip()==b'SNAPSHOT_H24_PACKAGE_IMPORT_OK','H24_PACKAGE_IMPORT_HOLD')
                       if delta_only:
                           pinned_file('manifest006.json','data/live/paper_audits/2026-12-30_prospective_006_previous_cycle_inventory.json','5ab12c4219a3b3e56dc5e36ed9b33352d954edaf','82a9afb72c42339fe65642abb3e0041eb7941b30586ba60638da1779c5c6bfa3')
                           script006="import {readFileSync} from \"node:fs\";import {openExecutionPass} from \"./integrations/live-minimal/v1.0/minimal.mjs\";\nconst proof={verified:true,path:\"data/live/paper_audits/2026-12-30_prospective_006_previous_cycle_inventory.json\",ref:\"5ab12c4219a3b3e56dc5e36ed9b33352d954edaf\",blob:\"435b379ab1289b4a73d15ba631ae18e55a4b381e\",manifest:JSON.parse(readFileSync(\"manifest006.json\",\"utf8\"))};\nfor(const command of [\"FULL TEST LIVE\",\"LIVE NOW RAPIDO\"]){\n const p=openExecutionPass(async()=>{throw Error(\"READ\");},{command,resultReview:{reset_proof:proof}});\n const first=p.verifyConfiguredResults006();if(first!==p.verifyConfiguredResults006())throw Error(\"DUPLICATE\");\n const {review,writer}=await first;if(review.state!==\"PREPARED_NOT_ACTIVE\"||writer.written!==0||writer.state!==review.state)throw Error(\"GUARD\");\n}console.log(\"SNAPSHOT_006_RESULT_ENTRY_GUARDED\");"
                           chk=subprocess.run(['node','--input-type=module','-e',script006],cwd=d,env=env006,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=12)
                           need(chk.returncode==0 and chk.stdout.strip()==b'SNAPSHOT_006_RESULT_ENTRY_GUARDED','SCOPE006_ENTRY_CHECK')
                           print('SNAPSHOT_006_RESULT_ENTRY_GUARDED',flush=True)
-                      print('SNAPSHOT_006_TRACKER_REF_V2_B7AB03BD_WORKER_53731E82_READER_12F74964',flush=True)
+                      print('SNAPSHOT_H24_PACKAGE_LOADED_SINGLE_REF',flush=True)
                   if stage=='verify' and event=='push':
                       release_event=json.loads(pathlib.Path(e['GITHUB_EVENT_PATH']).read_bytes())
                       release_head=release_event.get('head_commit') or {}
@@ -415,11 +424,11 @@ jobs:
                       td='c8b9e41e54b3155e50ada47ed7e2f220f8fe7cb72879943ff47ee24b4fbfe13d'
                       h24_test_count=110
                   # Versioned competition registry native and real-replay verified in run 52313734434.
-                  registry_candidate_ref='c74ba384ca8650f3b271b05e91ee05a688fd3214'
+                  registry_candidate_ref=e['H24_CONTEXT_REF'] # P1 TER package ref; registry digest unchanged
                   if recovery_candidate:
                       ch=tp=registry_candidate_ref
-                      hd='63c561bf365d7d6546cf8157ed27eb985c18e0516db82f94f8a8a2cec0fafa9b'
-                      td='c0f4cbc98c93d2ec73a041569ecb2eebad06e1cba76d4f478e4cd19be02432b2'
+                      hd='7cfaafcda9cf72055040eae1a470ff9539e4a7b35874353858fe141e43b4b10a' # P1 TER package h24 digest
+                      td='6d1a9983618889477d3a9b5a501cb41fab7f378ea87ad0cce0323cd8477bdc64' # P1 TER package test_h24 digest
                       h24_test_count=116
                       pinned_file('competition-registry.json','integrations/snapshot-context-light/v1.1/competition-registry.json',registry_candidate_ref,'9038f36f5495ec60aa595ac9e7c0a2f10762fcfa68af08651fd253b84674a970')
                   for dst,source,ref,digest in [
@@ -470,7 +479,7 @@ jobs:
                   # Terminal-claim recovery gate 52481495665 PASS. Preserve bounded trial and compatible finalizer.
                   terminal_claim_enabled=evolution_verify
                   if terminal_claim_enabled:
-                      terminal_claim_ref='de9117d97d285814e91253afb55b2dbe9881b82f'
+                      terminal_claim_ref=e['H24_CONTEXT_REF'] # P1 TER package ref; pilot/h24/test digests unchanged
                       pinned_file('pilot.py','integrations/snapshot-context-light/v1.0/pilot-candidate.py',terminal_claim_ref,'28f27c65c5ec124b2f9040a1983354fbea4da381a1c26816743e14715ef6c9c5')
                       pinned_file('h24.py','integrations/snapshot-context-light/v1.1/h24.py',terminal_claim_ref,'7cfaafcda9cf72055040eae1a470ff9539e4a7b35874353858fe141e43b4b10a')
                       pinned_file('test_h24.py','integrations/snapshot-context-light/v1.1/test_h24.py',terminal_claim_ref,'6d1a9983618889477d3a9b5a501cb41fab7f378ea87ad0cce0323cd8477bdc64')
@@ -1203,6 +1212,28 @@ jobs:
                       if re.fullmatch(r'TRACKER006_INTEGRATED_FAILED_[0-9]+_OF_[0-9]+',it006out):print(it006out,flush=True)
                       need(it006.returncode==0 and it006out=='TRACKER006_INTEGRATED_DELTA_14_OK','TRACKER006_INTEGRATED_DELTA_HOLD')
                       print(it006out,flush=True)
+                      # P1 TER candidate package gate (verify only, offline):
+                      # the exact operational loading, not the historical
+                      # precapture pins above. No provider call or write.
+                      load006(False)
+                      pinned_file('integrations/snapshot-context-light/v1.1/h24-package.json','integrations/snapshot-context-light/v1.1/h24-package.json',e['H24_CONTEXT_REF'],'47337d963df23b863b0c861422df2ab143f0d97cdfde0125a7db04f59e145b67')
+                      # Verify every manifest module at its source path too
+                      # (verify-only temp; capture loader still uses dest pins
+                      # and never pre-places extra-runtime modules).
+                      _pkg=json.loads(pathlib.Path(d,'integrations/snapshot-context-light/v1.1/h24-package.json').read_text())
+                      need(_pkg.get('schema')=='h24-package/1' and len(_pkg.get('modules',[]))==25,'H24_PACKAGE_MANIFEST')
+                      for _m in _pkg['modules']:pinned_file(_m['source'],_m['source'],e['H24_CONTEXT_REF'],_m['sha256'])
+                      pinned_file('integrations/snapshot-context-light/v1.1/test-tennis-index-scope.mjs','integrations/snapshot-context-light/v1.1/test-tennis-index-scope.mjs',e['H24_CONTEXT_REF'],'cef80cf449376f511d045ef506e0966d87046329b1e9d6fe27e233e920836e68')
+                      pinned_file('integrations/snapshot-context-light/v1.1/test-cross-tennis.mjs','integrations/snapshot-context-light/v1.1/test-cross-tennis.mjs',e['H24_CONTEXT_REF'],'55f76efb906b65960b717c2d488ae0f5ee461365a58c066dfdd806ddeb6eafa7')
+                      pinned_file('integrations/snapshot-context-light/v1.1/test-h24-package.mjs','integrations/snapshot-context-light/v1.1/test-h24-package.mjs',e['H24_CONTEXT_REF'],'65ed43d541a1c30f02a6ca5dd6f3091eeb5f5dcb3135d0d1405ea72dd99aa5b5')
+                      pinned_file('integrations/live-minimal/v1.0/test-p1ter-tennis-cross-tour.mjs','integrations/live-minimal/v1.0/test-p1ter-tennis-cross-tour.mjs',e['H24_CONTEXT_REF'],'19cbd754ee36f96e0f23d16b26e15caa6661370663d79ab59387a067b77cbc1e')
+                      for test_file in ['integrations/snapshot-context-light/v1.1/test-h24-package.mjs','integrations/snapshot-context-light/v1.1/test-tennis-index-scope.mjs','integrations/snapshot-context-light/v1.1/test-cross-tennis.mjs','integrations/live-minimal/v1.0/test-p1ter-tennis-cross-tour.mjs']:
+                          pkg=subprocess.run(['node',test_file],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=60)
+                          need(pkg.returncode==0,'H24_PACKAGE_CANDIDATE_GATE')
+                      for selftest,marker in [('--selftest-transport',b'SNAPSHOT_ADAPTIVE_TRANSPORT_NATIVE_6_OK'),('--selftest-publication-recovery',b'SNAPSHOT_PUBLICATION_RECOVERY_NATIVE_19_OK')]:
+                          pkg=subprocess.run(['node','integrations/snapshot-context-light/v1.1/scheduled-context-h24.mjs',selftest],cwd=d,env=test_env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,timeout=60)
+                          need(pkg.returncode==0 and pkg.stdout.strip()==marker,'H24_PACKAGE_CANDIDATE_GATE')
+                      print('SNAPSHOT_H24_PACKAGE_CANDIDATE_GATE_OK',flush=True)
                       print('SNAPSHOT_H24_OFFLINE_GATES_VERIFIED',flush=True)
                       print('SNAPSHOT_H24_INCREMENTAL_QUOTE_ARCHIVE_NATIVE_VERIFIED',flush=True)
                       return 0
