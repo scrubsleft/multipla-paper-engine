@@ -1,0 +1,34 @@
+name: Readiness delta one-shot
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/readiness-delta-one-shot.yml']
+permissions:
+  contents: read
+jobs:
+  delta:
+    if: github.repository == 'scrubsleft/multipla-paper-engine' && github.actor == github.repository_owner && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Validate isolated private candidate
+        shell: bash
+        env:
+          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
+        run: |
+          set -euo pipefail
+          umask 077
+          echo "::add-mask::$ACCESS"
+          d=$(mktemp -d)
+          trap 'rm -rf "$d"' EXIT
+          printf '%s\n' '#!/bin/sh' 'case "$1" in *Username*) echo x-access-token;; *) echo "$ACCESS";; esac' > "$d/ask"
+          chmod 700 "$d/ask"
+          GIT_ASKPASS="$d/ask" GIT_TERMINAL_PROMPT=0 git clone --quiet --depth 1 --single-branch --branch candidate-readiness-objective-20270102 https://github.com/scrubsleft/multipla-paper-data.git "$d/repo"
+          cd "$d/repo"
+          test "$(git rev-parse HEAD)" = "47d902267730730dc8e3d5b3a3044ba73a747188"
+          unset ACCESS
+          export HOME="$d"
+          node ops/test-readiness-objective-006.mjs >"$d/test.log" 2>&1 || { grep -E '^READINESS_[A-Z_]+_OK$' "$d/test.log" || true; echo READINESS_DELTA_FAIL; exit 1; }
+          grep -Ex 'READINESS_OBJECTIVE_DELTA_OK|READINESS_H24_PACKAGE_OK' "$d/test.log"
+          node ops/build-panel-bundle.mjs --check >/dev/null 2>&1
+          echo READINESS_PANEL_BUNDLE_OK
