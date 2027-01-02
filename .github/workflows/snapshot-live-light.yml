@@ -202,6 +202,7 @@ jobs:
                   # modules (online-006/official-*) are fetched by the
                   # entrypoint itself from the same ref with embedded
                   # digests (write flag wx) and are not pre-placed here.
+                  soccer_stats_ref='8cc8cb9b22f3c8191965b69fcf01121314ee2fcf' # historical gate pin restored
                   def load006(delta_only):
                       pins={
                           'integrations/live-analysis-quality/v1.0/analysis-quality.mjs':('integrations/live-analysis-quality/v1.0/analysis-quality.mjs','e71f72080cf251d3dfeca22be72226f3c7fc9b48d63e4fc4c18822bad7d693e4'),
