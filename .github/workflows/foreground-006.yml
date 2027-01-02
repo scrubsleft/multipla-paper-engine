@@ -1,5 +1,13 @@
 name: Engine integration test
-on:
+run-name: Engine integration test
+# PAPER_ONLY bootstrap trigger. Push runs only for an exact
+# "Test <32hex>" commit on foreground-006 (branch maintenance commits
+# do not run a FULL). After bootstrap, the receipt for the same id is
+# re-read and exactly one paper-panel run is dispatched with that
+# receipt id -- including FINISH/HOLD and zero-confirmation receipts,
+# and including an error receipt. No receipt = HOLD, no panel, no
+# retry of the FULL. Public log: id/run/state only.
+"on":
   push:
     branches: [foreground-006]
   workflow_dispatch:
@@ -28,46 +36,226 @@ concurrency:
   cancel-in-progress: false
 jobs:
   test:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'push' &&
+       startsWith(github.event.head_commit.message || '', 'Test '))
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - name: Run isolated integration test
+      - name: Parse and validate Test trigger
+        id: parse
         shell: bash
         env:
-          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
-          MOVIODDS_API_KEY: ${{ secrets.MOVIODDS_API_KEY }}
+          EVENT_NAME: ${{ github.event_name }}
+          HEAD_MESSAGE: ${{ github.event.head_commit.message }}
+          EVENT_BEFORE: ${{ github.event.before }}
+          EVENT_AFTER: ${{ github.event.after }}
+          HEAD_TIMESTAMP: ${{ github.event.head_commit.timestamp }}
           INPUT_ID: ${{ inputs.id }}
           INPUT_BEFORE: ${{ inputs.before }}
           INPUT_AFTER: ${{ inputs.after }}
           INPUT_STAMP: ${{ inputs.stamp }}
         run: |
           set -euo pipefail
+          python3 - <<'PY'
+          import os, re, time
+          from datetime import datetime, timezone
+
+          # PURE-BEGIN
+          import re
+          from datetime import datetime, timezone
+          ID_RE = re.compile(r"^[a-f0-9]{32}$")
+          SHA_RE = re.compile(r"^[a-f0-9]{40}$")
+
+          def parse_trigger(event, message, before, after, head_ts,
+                            in_id, in_before, in_after, in_stamp):
+              if event == "workflow_dispatch":
+                  rid, bef, aft, stamp = in_id, in_before, in_after, in_stamp
+              else:
+                  match = re.fullmatch(r"Test ([a-f0-9]{32})", (message or "").strip())
+                  if not match:
+                      return None
+                  rid, bef, aft = match.group(1), before, after
+                  try:
+                      stamp = str(int(datetime.fromisoformat(
+                          head_ts.replace("Z", "+00:00")).timestamp() * 1000))
+                  except Exception:
+                      return None
+              if not ID_RE.match(rid or ""):
+                  return None
+              if not SHA_RE.match(bef or "") or not SHA_RE.match(aft or ""):
+                  return None
+              if not re.fullmatch(r"\d+", stamp or ""):
+                  return None
+              return rid, bef, aft, stamp
+
+          def stamp_state(stamp_ms, now_ms):
+              age = now_ms - int(stamp_ms)
+              if age < -5 * 60 * 1000:
+                  return "HOLD_TEST_FUTURE"
+              if age > 15 * 60 * 1000:
+                  return "HOLD_STALE_TEST"
+              return "TEST_FRESH"
+          # PURE-END
+
+          parsed = parse_trigger(
+              os.environ.get("EVENT_NAME", ""), os.environ.get("HEAD_MESSAGE", ""),
+              os.environ.get("EVENT_BEFORE", ""), os.environ.get("EVENT_AFTER", ""),
+              os.environ.get("HEAD_TIMESTAMP", ""), os.environ.get("INPUT_ID", ""),
+              os.environ.get("INPUT_BEFORE", ""), os.environ.get("INPUT_AFTER", ""),
+              os.environ.get("INPUT_STAMP", ""))
+          if parsed is None:
+              print("state=HOLD_TRIGGER_INVALID")
+              raise SystemExit(1)
+          rid, before, after, stamp = parsed
+          state = stamp_state(stamp, int(time.time() * 1000))
+          print(f"state={state} id={rid}")
+          if state != "TEST_FRESH":
+              raise SystemExit(1)
+          with open(os.environ["GITHUB_OUTPUT"], "a") as fh:
+              fh.write(f"id={rid}\nbefore={before}\nafter={after}\nstamp={stamp}\n")
+          PY
+      - name: Run isolated integration test
+        id: bootstrap
+        continue-on-error: true
+        shell: bash
+        env:
+          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
+          MOVIODDS_API_KEY: ${{ secrets.MOVIODDS_API_KEY }}
+          ID: ${{ steps.parse.outputs.id }}
+          BEFORE: ${{ steps.parse.outputs.before }}
+          AFTER: ${{ steps.parse.outputs.after }}
+          STAMP: ${{ steps.parse.outputs.stamp }}
+        run: |
+          set -euo pipefail
+          echo "::add-mask::$ACCESS"
           node --input-type=module <<'JS'
-          import {mkdtempSync,readFileSync,rmSync,writeFileSync} from "node:fs";
+          import {mkdtempSync,rmSync,writeFileSync} from "node:fs";
           import {execFileSync} from "node:child_process";
           import {join} from "node:path";
           import {tmpdir} from "node:os";
-          const event=JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH,"utf8"));
-          const dispatch=process.env.GITHUB_EVENT_NAME==="workflow_dispatch";
-          const ID=dispatch?process.env.INPUT_ID:event.head_commit.message.slice(5).trim();
-          const BEFORE=dispatch?process.env.INPUT_BEFORE:event.before;
-          const AFTER=dispatch?process.env.INPUT_AFTER:event.after;
-          const STAMP=dispatch?process.env.INPUT_STAMP:String(Date.parse(event.head_commit.timestamp));
-          const RUN=process.env.GITHUB_RUN_ID;
           const dir=mkdtempSync(join(tmpdir(),"askpass-"));
           const ask=join(dir,"askpass.sh");
           writeFileSync(ask,"#!/bin/sh\ncase \"$1\" in *Username*) echo x-access-token;; *) echo \"$ACCESS\";; esac\n",{mode:0o700});
           const env={...process.env,GIT_ASKPASS:ask,GIT_TERMINAL_PROMPT:"0"};
           try{
             execFileSync("git",["clone","--depth","1","--single-branch","--branch","main","https://github.com/scrubsleft/multipla-paper-data.git","d"],{env,stdio:"inherit"});
-            execFileSync("node",["ops/bootstrap.mjs"],{cwd:"d",env:{...process.env,GITHUB_TOKEN:process.env.ACCESS,ID,BEFORE,AFTER,RUN,STAMP},stdio:"inherit"});
+            execFileSync("node",["ops/bootstrap.mjs"],{cwd:"d",env:{...process.env,GITHUB_TOKEN:process.env.ACCESS,ID:process.env.ID,BEFORE:process.env.BEFORE,AFTER:process.env.AFTER,RUN:process.env.GITHUB_RUN_ID,STAMP:process.env.STAMP},stdio:"inherit"});
           }finally{
             rmSync(dir,{recursive:true,force:true});
             rmSync("d",{recursive:true,force:true});
           }
           JS
-      - name: Trigger paper panel
-        if: success()
+      - name: Re-read receipt and dispatch single paper panel
+        id: panel
+        if: always() && steps.parse.outcome == 'success'
+        shell: bash
         env:
+          ACCESS: ${{ secrets.PAPER_DATA_TOKEN }}
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run paper-panel.yml --repo scrubsleft/multipla-paper-engine --ref main
+          RECEIPT_ID: ${{ steps.parse.outputs.id }}
+        run: |
+          set -euo pipefail
+          umask 077
+          python3 - <<'PY'
+          import base64, json, os, re, time
+          import urllib.error, urllib.request
+
+          # PURE-BEGIN
+          ID_RE = re.compile(r"^[a-f0-9]{32}$")
+
+          def receipt_decision(receipt_meta, claim, status, rid, run_id):
+              """HOLD/zero/error receipts still render the panel once.
+              Receipt + immutable claim (id/run) is the proof; status
+              telemetry is best-effort in bootstrap and must not block
+              the panel when its last write was lost."""
+              if not ID_RE.match(rid or ""):
+                  return "HOLD_RECEIPT_ID_INVALID"
+              if not receipt_meta or receipt_meta.get("type") != "file":
+                  return "HOLD_NO_RECEIPT"
+              if receipt_meta.get("path") != f"ops/receipts/{rid}.json":
+                  return "HOLD_RECEIPT_MISMATCH"
+              for proof in (claim, status):
+                  if (isinstance(proof, dict) and proof.get("id") == rid
+                          and str(proof.get("run", "")) == str(run_id)):
+                      return "DISPATCH_PANEL"
+              return "HOLD_RUN_MISMATCH"
+          # PURE-END
+
+          DATA = "https://api.github.com/repos/scrubsleft/multipla-paper-data"
+          ENGINE = "https://api.github.com/repos/scrubsleft/multipla-paper-engine"
+
+          def call(base, path, token, method="GET", body=None):
+              req = urllib.request.Request(
+                  base + path, method=method,
+                  data=json.dumps(body).encode() if body is not None else None,
+                  headers={"Authorization": "Bearer " + token,
+                           "Accept": "application/vnd.github+json",
+                           "Content-Type": "application/json",
+                           "X-GitHub-Api-Version": "2022-11-28"})
+              try:
+                  with urllib.request.urlopen(req, timeout=15) as resp:
+                      raw = resp.read()
+                      return resp.status, json.loads(raw) if raw else {}
+              except urllib.error.HTTPError as e:
+                  return e.code, {}
+              except Exception:
+                  return 0, {}
+
+          access = os.environ["ACCESS"]
+          print("::add-mask::" + access)
+          rid = os.environ["RECEIPT_ID"]
+          run_id = os.environ["GITHUB_RUN_ID"]
+          decision = "HOLD_NO_RECEIPT"
+          # Receipt is written before bootstrap exits; brief re-read
+          # retry covers Contents API propagation only. Metadata only:
+          # the receipt body (sportive data) is never downloaded here
+          # and never logged. Status is parsed for id/run/done only.
+          for i in range(6):
+              code, meta = call(DATA, f"/contents/ops/receipts/{rid}.json?ref=main", access)
+              meta = meta if code == 200 else None
+              claim = status = None
+              for kind in ("claims", "status"):
+                  code, payload = call(DATA, f"/contents/ops/{kind}/{rid}.json?ref=main", access)
+                  if code == 200:
+                      try:
+                          parsed = json.loads(base64.b64decode(payload["content"]))
+                      except Exception:
+                          parsed = None
+                      if kind == "claims":
+                          claim = parsed
+                      else:
+                          status = parsed
+              decision = receipt_decision(meta, claim, status, rid, run_id)
+              if decision == "DISPATCH_PANEL":
+                  break
+              time.sleep(2)
+          print(f"state={decision} id={rid} run={run_id}")
+          if decision != "DISPATCH_PANEL":
+              raise SystemExit(1)
+          code, _ = call(
+              ENGINE, "/actions/workflows/paper-panel.yml/dispatches",
+              os.environ["GH_TOKEN"], method="POST",
+              body={"ref": "main",
+                    "inputs": {"receipt_id": rid, "source_run_id": run_id,
+                               "trigger": "post-receipt"}})
+          if code not in (200, 201, 204):
+              print(f"state=HOLD_PANEL_DISPATCH id={rid} run={run_id}")
+              raise SystemExit(1)
+          print(f"state=PANEL_DISPATCHED id={rid} run={run_id}")
+          PY
+      - name: Final gate
+        if: always() && steps.parse.outcome == 'success'
+        shell: bash
+        env:
+          BOOTSTRAP_OUTCOME: ${{ steps.bootstrap.outcome }}
+          PANEL_OUTCOME: ${{ steps.panel.outcome }}
+          RECEIPT_ID: ${{ steps.parse.outputs.id }}
+        run: |
+          set -euo pipefail
+          # Panel already dispatched above even when bootstrap failed
+          # with an error receipt; the run still reports failure.
+          echo "state=bootstrap_${BOOTSTRAP_OUTCOME}_panel_${PANEL_OUTCOME} id=${RECEIPT_ID}"
+          test "$BOOTSTRAP_OUTCOME" = "success"
+          test "$PANEL_OUTCOME" = "success"
